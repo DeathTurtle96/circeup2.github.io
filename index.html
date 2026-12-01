@@ -360,12 +360,12 @@ body[data-holiday="christmas"] .cu-christmas-advent{display:block}
 .avatar.cu-frost-equipped{outline:3px solid #bdeeff;outline-offset:2px;box-shadow:0 0 12px #8bdcff88}
 .avatar.cu-aurora-equipped{outline:3px solid #8de7c2;outline-offset:2px;box-shadow:0 0 13px #6ce9bd99}
 .avatar.cu-ruby-equipped{outline:3px solid #f18b91;outline-offset:2px;box-shadow:0 0 13px #e84d5d99}
-body[data-cu-chat-theme="winter"] .message-layout{min-height:0;align-items:stretch;padding:10px!important;gap:10px}
-body[data-cu-chat-theme="winter"] .chat-window{box-sizing:border-box;width:100%;height:clamp(340px,58vh,470px);min-height:340px;padding:9px;gap:5px;overflow:hidden;border:1px solid #6faee0!important;border-radius:15px;background:linear-gradient(145deg,#123b70 0%,#0c2e59 55%,#174778 100%)!important;box-shadow:0 8px 24px rgba(0,12,35,.18),inset 0 1px 0 rgba(220,242,255,.12)}
+body[data-cu-chat-theme="winter"] .message-layout{box-sizing:border-box;height:calc(100dvh - 64px);min-height:460px;align-items:stretch;padding:8px!important;gap:8px}
+body[data-cu-chat-theme="winter"] .chat-window{box-sizing:border-box;width:100%;height:100%;min-height:0;padding:8px;gap:3px;overflow:hidden;border:1px solid #6faee0!important;border-radius:15px;background:linear-gradient(145deg,#123b70 0%,#0c2e59 55%,#174778 100%)!important;box-shadow:0 8px 24px rgba(0,12,35,.18),inset 0 1px 0 rgba(220,242,255,.12)}
 body[data-cu-chat-theme="winter"] #chatTitle{margin:0!important;padding:0 2px;min-height:0;line-height:1.25}
-body[data-cu-chat-theme="winter"] .typing-indicator:empty{display:none}
-body[data-cu-chat-theme="winter"] .typing-indicator:not(:empty){min-height:15px;padding:0 2px;line-height:1.2}
-body[data-cu-chat-theme="winter"] .chat-messages{position:relative;isolation:isolate;flex:1 1 auto;min-height:190px;max-height:none;padding:10px;background:linear-gradient(155deg,rgba(22,74,128,.72),rgba(14,53,103,.76) 58%,rgba(23,77,130,.72))!important;border:1px solid rgba(167,213,247,.16);border-radius:11px;overflow:auto}
+body[data-cu-chat-theme="winter"] .typing-indicator{flex:0 0 auto;min-height:0;height:0;padding:0 2px;line-height:0;font-size:0;overflow:hidden}
+body[data-cu-chat-theme="winter"] .typing-indicator:not(:empty){height:auto;min-height:12px;padding:0 2px;line-height:1.2;font-size:12px}
+body[data-cu-chat-theme="winter"] .chat-messages{position:relative;isolation:isolate;flex:1 1 0;min-height:0;max-height:none;padding:10px;background:linear-gradient(155deg,rgba(22,74,128,.72),rgba(14,53,103,.76) 58%,rgba(23,77,130,.72))!important;border:1px solid rgba(167,213,247,.16);border-radius:11px;overflow:auto}
 body[data-cu-chat-theme="winter"] .chat-messages::before{content:"❄";position:absolute;z-index:0;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);font-size:clamp(34px,6vw,58px);line-height:1;color:rgba(218,239,255,.17);text-shadow:-132px -92px 0 rgba(218,239,255,.15),0 -118px 0 rgba(218,239,255,.13),128px -82px 0 rgba(218,239,255,.16),-150px 24px 0 rgba(218,239,255,.13),145px 42px 0 rgba(218,239,255,.15),-78px 126px 0 rgba(218,239,255,.14),76px 132px 0 rgba(218,239,255,.15)}
 body[data-cu-chat-theme="winter"] .chat-messages>*{position:relative;z-index:1}
 body[data-cu-chat-theme="winter"] .chat-send{flex:0 0 auto;margin:0;padding:6px 0 0;gap:7px;align-items:center;border-top:1px solid rgba(167,213,247,.2)}
@@ -373,7 +373,7 @@ body[data-cu-chat-theme="winter"] .chat-send input{min-height:42px;border-color:
 body[data-cu-chat-theme="winter"] .chat-send button{min-height:42px;border-radius:10px}
 body[data-cu-chat-theme="winter"] .chat-messages .bubble{background:rgba(36,76,117,.94);border:1px solid rgba(179,218,249,.12);color:#f2f8ff}
 body[data-cu-chat-theme="winter"] .chat-messages .bubble.mine{background:#17639a;border-color:rgba(170,220,255,.22)}
-@media(max-width:700px){body[data-cu-chat-theme="winter"] .chat-window{height:clamp(330px,62vh,440px);min-height:330px}body[data-cu-chat-theme="winter"] .message-layout{padding:8px!important}}
+@media(max-width:700px){body[data-cu-chat-theme="winter"] .message-layout{height:calc(100dvh - 54px);min-height:420px;padding:6px!important;gap:6px}body[data-cu-chat-theme="winter"] .chat-window{height:100%;min-height:0}}
 body[data-cu-chat-theme="aurora"] .chat-window{background:linear-gradient(145deg,#123b35,#173b50)!important;border:1px solid #78d9b6!important}
 body[data-cu-chat-theme="aurora"] .chat-messages{background:linear-gradient(180deg,#102f32,#173f43)!important}
 body[data-cu-chat-theme="midnight"] .chat-window{background:linear-gradient(145deg,#171b3b,#30345b)!important;border:1px solid #9da8ef!important}
