@@ -1464,7 +1464,40 @@ function getCommunityGameFile(){const f=$('cuGameFile')?.files?.[0];if(!f)throw 
 function sandboxGameHTML(source){
  // Restrictive CSP: inline game code is allowed, but remote scripts/network requests are blocked.
  const csp='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src \'none\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">';
- const body=/<body[\s>]/i.test(source)?source.replace(/<head([^>]*)>/i,`<head$1>${csp}`):`<!doctype html><html><head>${csp}<meta charset="utf-8"></head><body>${source}</body></html>`;
+ const body=/<body[\s>]/i.test(source)?source.replace(/<head([^>]*)>/i,`<head$1>${csp}`):`<!doctype html><html><head>${csp}<meta charset="utf-8">
+<style id="cu-winter-contact-layout-fix">
+/* Keep the contacts column inside the same chat panel and scroll it independently. */
+body[data-cu-chat-theme="winter"] .message-layout {
+  display: grid !important;
+  align-items: stretch !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+body[data-cu-chat-theme="winter"] .conversation-list {
+  box-sizing: border-box !important;
+  align-self: stretch !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+  padding-bottom: 8px;
+}
+body[data-cu-chat-theme="winter"] .chat-window {
+  box-sizing: border-box !important;
+  align-self: stretch !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+}
+body[data-cu-chat-theme="winter"] .conversation-list::-webkit-scrollbar { width: 6px; }
+body[data-cu-chat-theme="winter"] .conversation-list::-webkit-scrollbar-thumb {
+  background: rgba(150,195,225,.35); border-radius: 8px;
+}
+</style>
+</head><body>${source}</body></html>`;
  return body;
 }
 async function previewCommunityGame(){
