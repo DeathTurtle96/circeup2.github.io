@@ -918,12 +918,14 @@ async function loadChristmasAdvent(){
 async function loadChristmasInventory(shopItems,ownedRows){
  const root=$('cuOwnedItems');if(!root||!currentUser)return;
  try{
-  const [allOwned,easterOwned,equippedRes]=await Promise.all([
+  const [allOwned,easterOwned,equippedRes,themeUnlockRes,themePrefRes]=await Promise.all([
    ownedRows?Promise.resolve({data:ownedRows,error:null}):db.from('circleup_christmas_inventory').select('item_code,season_year').eq('user_id',currentUser.id),
    db.from('circleup_easter_inventory').select('item_code,purchased_year').eq('user_id',currentUser.id),
-   db.from('circleup_christmas_equipped').select('item_slot,item_code').eq('user_id',currentUser.id)
+   db.from('circleup_christmas_equipped').select('item_slot,item_code').eq('user_id',currentUser.id),
+   db.from('circleup_personal_theme_unlocks').select('theme_key').eq('user_id',currentUser.id).in('theme_key',['christmas','easter']),
+   db.from('circleup_personal_theme_preferences').select('christmas_active,easter_active').eq('user_id',currentUser.id).maybeSingle()
   ]);
-  if(allOwned.error)throw allOwned.error;if(easterOwned.error)throw easterOwned.error;if(equippedRes.error)throw equippedRes.error;
+  for(const r of [allOwned,easterOwned,equippedRes,themeUnlockRes,themePrefRes])if(r.error)throw r.error;
   const codes=[...new Set([...(allOwned.data||[]),...(easterOwned.data||[])].map(x=>x.item_code).filter(x=>x!=='personal_christmas_theme'))];
   const [christmasCatalog,easterCatalog]=codes.length?await Promise.all([
    db.from('circleup_christmas_shop_items').select('item_code,item_name,description,icon,item_type').in('item_code',codes),
@@ -938,8 +940,13 @@ async function loadChristmasInventory(shopItems,ownedRows){
   document.querySelectorAll('[data-cu-own-avatar]').forEach(el=>{el.classList.toggle('cu-frost-equipped',equipMap.avatar_frame==='frost_avatar_frame');el.classList.toggle('cu-aurora-equipped',equipMap.avatar_frame==='aurora_avatar_frame');el.classList.toggle('cu-ruby-equipped',equipMap.avatar_frame==='ruby_avatar_frame');el.classList.toggle('cu-easter-bunny-equipped',equipMap.avatar_frame==='easter_bunny_frame');el.classList.toggle('cu-easter-blossom-equipped',equipMap.avatar_frame==='easter_blossom_frame');el.classList.toggle('cu-easter-golden-equipped',equipMap.avatar_frame==='easter_golden_frame')});
   const ownedBadges=catalog.filter(x=>x.item_type==='profile_badge');
   const uniqueItems=codes.map(code=>catalog.find(x=>x.item_code===code)).filter(x=>x&&x.item_type!=='profile_badge');
-  if(!uniqueItems.length){root.innerHTML=`<div class="muted tiny">${ownedBadges.length?'Your purchased profile badges are in your Badge Collection.':'No other shop items owned yet.'} Your CircleUp purchases stay permanently on your account.</div>`;return;}
-  root.innerHTML='<div class="muted tiny" style="margin-bottom:10px">Permanent cosmetics owned by your CircleUp account.</div><div class="cu-inventory-grid">'+uniqueItems.map(item=>{
+  const themeUnlocks=new Set((themeUnlockRes.data||[]).map(x=>x.theme_key));
+  const themePrefs=themePrefRes.data||{};
+  const themeCards=[];
+  if(themeUnlocks.has('easter'))themeCards.push(`<article class="cu-inventory-item cu-personal-easter-theme-card"><strong>🐣 Personal Easter Theme</strong><div class="muted">Permanently unlocked · ${themePrefs.easter_active?'Currently equipped':'Not equipped'}</div><button type="button" class="cu-personal-theme-action" onclick="setPersonalEasterTheme(${!themePrefs.easter_active})">${themePrefs.easter_active?'Unequip theme':'Equip theme'}</button></article>`);
+  if(themeUnlocks.has('christmas'))themeCards.push(`<article class="cu-inventory-item cu-personal-theme-card"><strong>🎄 Personal Christmas Theme</strong><div class="muted">Permanently unlocked · ${themePrefs.christmas_active?'Currently equipped':'Not equipped'}</div><button type="button" class="cu-personal-theme-action" onclick="setPersonalChristmasTheme(${!themePrefs.christmas_active})">${themePrefs.christmas_active?'Unequip theme':'Equip theme'}</button></article>`);
+  if(!uniqueItems.length&&!themeCards.length){root.innerHTML=`<div class="muted tiny">${ownedBadges.length?'Your purchased profile badges are in your Badge Collection.':'No other shop items owned yet.'} Your CircleUp purchases stay permanently on your account.</div>`;return;}
+  root.innerHTML='<div class="muted tiny" style="margin-bottom:10px">Permanent cosmetics and personal themes owned by your CircleUp account. Equip or unequip them here.</div><div class="cu-inventory-grid">'+themeCards.join('')+uniqueItems.map(item=>{
    const slot=item.item_type,active=equipMap[slot]===item.item_code,canEquip=['avatar_frame','chat_theme','name_style'].includes(slot);
    return `<article class="cu-inventory-item"><strong>${escapeHTML(item.icon||'✦')} ${escapeHTML(item.item_name)}</strong><div class="muted">${escapeHTML(item.description||'Owned CircleUp item')}${active?' · Currently equipped':''} · Permanent</div>${canEquip?`<button type="button" class="${active?'secondary':''}" onclick="setChristmasEquipped('${escapeHTML(item.item_code)}',${!active})">${active?'Unequip':'Equip'}</button>`:'<span class="muted tiny">Owned</span>'}</article>`;
   }).join('')+'</div>';
@@ -982,7 +989,7 @@ async function buyPersonalChristmasTheme(){
 }
 async function setPersonalChristmasTheme(enabled){
  const status=$('cuPersonalThemeStatus');if(status)status.textContent=enabled?'Activating your personal theme…':'Turning off your personal theme…';
- try{const {error}=await db.rpc('circleup_set_personal_christmas_theme',{p_enabled:!!enabled});if(error)throw error;circleUpPersonalChristmasActive=!!enabled;applyEffectiveCircleUpHoliday();await Promise.all([loadPersonalChristmasThemeShop(),loadPersonalEasterThemeShop()]);await loadChristmasAdvent();await loadCircleUpHoliday();if(status)status.textContent=enabled?'Your Christmas Theme is now active just for your account.':'Your personal Christmas Theme is off. The shared CircleUp theme will be used.'}
+ try{const {error}=await db.rpc('circleup_set_personal_christmas_theme',{p_enabled:!!enabled});if(error)throw error;circleUpPersonalChristmasActive=!!enabled;applyEffectiveCircleUpHoliday();await Promise.all([loadPersonalChristmasThemeShop(),loadPersonalEasterThemeShop()]);await loadChristmasAdvent();await loadCircleUpHoliday();if(currentView==='vault')await loadChristmasInventory(null,null);if(status)status.textContent=enabled?'Your Christmas Theme is now active just for your account.':'Your personal Christmas Theme is off. The shared CircleUp theme will be used.'}
  catch(e){if(status)status.textContent=e.message||'Could not update your theme.'}
 }
 
@@ -1005,7 +1012,7 @@ function openEasterShopFromThemeCard(){const panel=document.getElementById('east
 async function buyPersonalEasterTheme(){return buyEasterShopItem('personal_easter_theme')}
 async function setPersonalEasterTheme(enabled){
  const status=$('cuPersonalEasterThemeStatus');if(status)status.textContent=enabled?'Activating your personal Easter Theme…':'Turning off your Easter Theme…';
- try{const {error}=await db.rpc('circleup_set_personal_easter_theme',{p_enabled:!!enabled});if(error)throw error;circleUpPersonalEasterActive=!!enabled;if(enabled)circleUpPersonalChristmasActive=false;applyEffectiveCircleUpHoliday();await Promise.all([loadPersonalEasterThemeShop(),loadPersonalChristmasThemeShop(),loadCircleUpHoliday()]);if(status)status.textContent=enabled?'Your Easter Theme is now active just for your account.':'Your personal Easter Theme is off. The shared CircleUp theme will be used.'}
+ try{const {error}=await db.rpc('circleup_set_personal_easter_theme',{p_enabled:!!enabled});if(error)throw error;circleUpPersonalEasterActive=!!enabled;if(enabled)circleUpPersonalChristmasActive=false;applyEffectiveCircleUpHoliday();await Promise.all([loadPersonalEasterThemeShop(),loadPersonalChristmasThemeShop(),loadCircleUpHoliday()]);if(currentView==='vault')await loadChristmasInventory(null,null);if(status)status.textContent=enabled?'Your Easter Theme is now active just for your account.':'Your personal Easter Theme is off. The shared CircleUp theme will be used.'}
  catch(e){if(status)status.textContent=e.message||'Could not update your Easter theme.'}
 }
 
