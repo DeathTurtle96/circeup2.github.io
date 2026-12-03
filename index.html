@@ -246,7 +246,7 @@ body[data-holiday="halloween"]{
   --cyan:#f39a4b; --blue:#b99ae8; --muted:#b9aec8;
   background:radial-gradient(ellipse at 12% 0%,rgba(111,63,135,.20),transparent 38%),#15121b;
 }
- #circleupHalloweenCandy{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}
+ #circleupHalloweenCandy{position:fixed;inset:0;z-index:100000;pointer-events:none;overflow:hidden;isolation:isolate}
  #circleupHalloweenCandy .cu-candy{position:absolute;top:-36px;left:var(--candy-x);font-size:var(--candy-size);line-height:1;opacity:.78;animation:cuCandyFall var(--candy-time) linear var(--candy-delay) infinite}
  @keyframes cuCandyFall{0%{transform:translate3d(0,-5vh,0) rotate(0deg)}50%{transform:translate3d(var(--candy-drift),52vh,0) rotate(180deg)}100%{transform:translate3d(calc(var(--candy-drift)*-.7),110vh,0) rotate(360deg)}}
  .cu-halloween-panel{border:1px solid rgba(243,154,75,.35);background:linear-gradient(145deg,#24192d,#171923)}
@@ -263,7 +263,7 @@ body[data-holiday="halloween"]{
  .cu-halloween-shop-item .item-price{color:#ffc17c;font-weight:800}
  .cu-halloween-shop-item button{width:100%}
  .cu-halloween-shop-item button:disabled{opacity:.55;cursor:not-allowed}
- @media(prefers-reduced-motion:reduce){#circleupHalloweenCandy .cu-candy{animation:none;top:var(--candy-y);opacity:.35}}
+ @media(prefers-reduced-motion:reduce){#circleupHalloweenCandy .cu-candy{animation-name:cuCandyFall;animation-duration:var(--candy-time);animation-timing-function:linear;animation-delay:var(--candy-delay);animation-iteration-count:infinite;top:-36px;opacity:.78}}
 
 body[data-holiday="easter"]{
   --bg:#151622; --panel:#202235; --panel2:#292d43; --line:#454b68;
@@ -582,7 +582,7 @@ let circleUpEasterControls={huntEnabled:false,shopEnabled:false,huntStart:null,h
 let circleUpEasterCollected=new Set();
 let circleUpEasterEggsLoading=false;
 let circleUpHalloweenControls={trickTreatEnabled:true,shopEnabled:true};
-function renderCircleUpHalloweenCandy(theme){const old=document.getElementById('circleupHalloweenCandy');if(old)old.remove();if(theme!=='halloween')return;const layer=document.createElement('div');layer.id='circleupHalloweenCandy';layer.setAttribute('aria-hidden','true');const sweets=['🍬','🍭','🍫','🍡'];for(let i=0;i<8;i++){const c=document.createElement('span');c.className='cu-candy';c.textContent=sweets[i%sweets.length];c.style.setProperty('--candy-x',((i*41+4)%98)+'%');c.style.setProperty('--candy-size',(13+(i%4)*4)+'px');c.style.setProperty('--candy-time',(15+(i%7)*3)+'s');c.style.setProperty('--candy-delay',(-((i*2.3)%22))+'s');c.style.setProperty('--candy-drift',((i%2?1:-1)*(18+(i%5)*8))+'px');c.style.setProperty('--candy-y',((i*17)%90)+'vh');layer.appendChild(c)}document.body.appendChild(layer)}
+function renderCircleUpHalloweenCandy(theme){const old=document.getElementById('circleupHalloweenCandy');if(old)old.remove();if(theme!=='halloween')return;const layer=document.createElement('div');layer.id='circleupHalloweenCandy';layer.setAttribute('aria-hidden','true');const sweets=['🍬','🍭','🍫','🍡'];const count=14;for(let i=0;i<count;i++){const c=document.createElement('span');c.className='cu-candy';c.textContent=sweets[i%sweets.length];c.style.setProperty('--candy-x',((i*37+5)%98)+'%');c.style.setProperty('--candy-size',(14+(i%4)*4)+'px');c.style.setProperty('--candy-time',(12+(i%5)*2)+'s');c.style.setProperty('--candy-delay',(-((i*1.35)%18))+'s');c.style.setProperty('--candy-drift',((i%2?1:-1)*(18+(i%5)*8))+'px');layer.appendChild(c)}document.body.appendChild(layer)}
 
 function removeCircleUpAmbientEasterEggs(){const old=document.getElementById('circleupEasterAmbient');if(old)old.remove()}
 function renderCircleUpAmbientEasterEggs(theme){removeCircleUpAmbientEasterEggs();if(theme!=='easter')return;const app=document.getElementById('appScreen');if(!app||app.classList.contains('hidden'))return;const layer=document.createElement('div');layer.id='circleupEasterAmbient';layer.setAttribute('aria-hidden','true');const colors=['linear-gradient(135deg,#f5b5d0,#d77ba7)','linear-gradient(135deg,#c7e9f6,#7dbbd5)','linear-gradient(135deg,#ffedb0,#e1c16c)','linear-gradient(135deg,#cce8c1,#8fbd82)','linear-gradient(135deg,#d8c9f5,#a993d6)'];for(let i=0;i<12;i++){const egg=document.createElement('span');egg.className='cu-ambient-egg';egg.style.setProperty('--egg-x',((i*37+6)%96)+'%');egg.style.setProperty('--egg-w',(12+(i%3)*2)+'px');egg.style.setProperty('--egg-h',(17+(i%3)*3)+'px');egg.style.setProperty('--egg-color',colors[i%colors.length]);egg.style.setProperty('--egg-fall',(24+(i%5)*5)+'s');egg.style.setProperty('--egg-spin',(3.8+(i%4)*1.1)+'s');egg.style.setProperty('--egg-delay',(-((i*3.7)%29))+'s');egg.style.setProperty('--egg-drift',((i%2?1:-1)*(10+(i%4)*5))+'px');egg.style.setProperty('--egg-static-y',((i*17)%88)+'vh');layer.appendChild(egg)}app.appendChild(layer)}
