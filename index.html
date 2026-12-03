@@ -1702,6 +1702,7 @@ async function renderGames(){
  <section class="panel"><h3>Built-in games</h3><p class="muted tiny">These small games are built directly into CircleUp and need no uploads.</p><div class="games-grid">
  <article class="game-card"><span class="game-pill">CLASSIC</span><h3>Number Guess</h3><p>Guess the secret number from 1 to 100.</p><div class="field"><input id="cuGuessInput" type="number" min="1" max="100" placeholder="Enter a number"></div><button onclick="guessCircleNumber()">Guess</button><div id="cuGuessResult" class="game-small"></div></article>
  <article class="game-card"><span class="game-pill">PUZZLE</span><h3>Quick Math</h3><p>Solve a quick math question.</p><strong id="cuMathQuestion">Press New Question</strong><input id="cuMathAnswer" type="number" placeholder="Your answer"><button onclick="checkCircleMath()">Check answer</button><button class="secondary" onclick="newCircleMath()">New question</button><div id="cuMathResult" class="game-small"></div></article>
+ <article class="game-card"><span class="game-pill">SEASONAL · ONE ATTEMPT</span><h3>🎄 Christmas Trivia</h3><p>Test your Christmas knowledge with 10 questions. Your score is saved to your CircleUp account.</p><button onclick="openChristmasTrivia()">Play Christmas Trivia</button><div class="game-small">10 questions · one attempt per account</div></article>
  </div></section>`;
  window.cuGameSecret=Math.floor(Math.random()*100)+1;
  window.cuMathExpected=null;
@@ -1798,6 +1799,72 @@ async function removeCommunityGame(id){
  const {error:deleteError}=await db.from('circleup_games').delete().eq('id',id);
  if(deleteError){alert(deleteError.message);return}await renderGames();
 }
+
+const CU_CHRISTMAS_QUIZ_CODE='christmas_trivia_2026';
+const CU_CHRISTMAS_QUESTIONS=[
+ {q:'What country is credited with starting the tradition of decorating Christmas trees?',a:['Germany','England','Norway','France']},
+ {q:'What is the name of the reindeer with the glowing red nose?',a:['Dasher','Rudolph','Comet','Blitzen']},
+ {q:"In Home Alone, where is Kevin's family traveling?",a:['London','New York','Paris','Rome']},
+ {q:'The song Jingle Bells was originally written for Thanksgiving rather than Christmas.',a:['True','False']},
+ {q:"What is the name of the Grinch's dog?",a:['Max','Buddy','Charlie','Jack']},
+ {q:'How many ghosts visit Scrooge in A Christmas Carol, counting Jacob Marley?',a:['Three','Four','Five','Two']},
+ {q:"Candy canes traditionally have a curved shape resembling a shepherd's crook.",a:['True','False']},
+ {q:'Which plant is traditionally associated with kissing during Christmas?',a:['Holly','Ivy','Mistletoe','Poinsettia']},
+ {q:'In The Twelve Days of Christmas, what gift is given on the fifth day?',a:['Five golden rings','Five silver bells','Five calling birds','Five turtle doves']},
+ {q:'Which Christmas ballet features the Sugar Plum Fairy?',a:['Swan Lake','The Nutcracker','Cinderella','Sleeping Beauty']}
+];
+
+async function openChristmasTrivia(){
+ const root=$('viewContent');
+ root.innerHTML='<section class="panel empty">Loading Christmas Trivia…</section>';
+ try{
+  const {data:attempt,error}=await db.from('circleup_game_quiz_attempts')
+   .select('score,created_at').eq('user_id',currentUser.id)
+   .eq('quiz_code',CU_CHRISTMAS_QUIZ_CODE).maybeSingle();
+  if(error)throw error;
+  renderChristmasTrivia(attempt);
+ }catch(e){
+  root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><h2>🎄 Christmas Trivia</h2><p class="muted">The Christmas Trivia database setup has not been completed yet, or the quiz could not load.</p><p class="game-small">${escapeHTML(e.message||'Unknown error')}</p><p class="muted tiny">Ask the CircleUp project admin to run the Christmas Trivia SQL setup in Supabase.</p></section>`;
+ }
+}
+
+function renderChristmasTrivia(previousAttempt){
+ const root=$('viewContent');
+ if(previousAttempt){
+  root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><div class="games-hero" style="margin-top:14px"><span class="game-pill">ATTEMPT COMPLETED</span><h2>🎄 Christmas Trivia</h2><div style="font-size:48px;font-weight:800;color:var(--accent,#e8c75f);margin:14px 0">${Number(previousAttempt.score)}/10</div><h3>Your score is saved!</h3><p class="muted">This CircleUp account has already used its one attempt. Retakes are not available.</p><p class="game-small">Completed ${new Date(previousAttempt.created_at).toLocaleString()}</p></div></section>`;
+  return;
+ }
+ root.innerHTML=`<section class="panel"><div class="compose-foot"><div><span class="game-pill">ONE ATTEMPT PER ACCOUNT</span><h2 style="margin:10px 0 4px">🎄 Christmas Trivia</h2><p class="muted tiny">10 questions · 1 point each · your score is saved when you submit.</p></div><button class="secondary" onclick="renderGames()">← Back to Games</button></div><div id="cuChristmasQuestions"></div><button id="cuChristmasSubmit" onclick="submitChristmasTrivia()">Submit answers</button><div id="cuChristmasNotice" class="game-small" aria-live="polite"></div></section>`;
+ const box=$('cuChristmasQuestions');
+ box.innerHTML=CU_CHRISTMAS_QUESTIONS.map((q,i)=>`<div class="question" style="padding:16px 0;border-bottom:1px solid var(--line,rgba(150,180,170,.2))"><h3>${i+1}. ${escapeHTML(q.q)}</h3>${q.a.map((a,j)=>`<label class="option" style="display:block;padding:10px;margin:7px 0;border-radius:9px;background:var(--surface-2,rgba(120,150,140,.1));cursor:pointer"><input type="radio" name="cuChristmasQ${i}" value="${j}" style="margin-right:9px"> ${escapeHTML(a)}</label>`).join('')}</div>`).join('');
+}
+
+async function submitChristmasTrivia(){
+ const btn=$('cuChristmasSubmit'),notice=$('cuChristmasNotice');
+ if(!btn||btn.disabled)return;
+ const answers=[];
+ for(let i=0;i<CU_CHRISTMAS_QUESTIONS.length;i++){
+  const selected=document.querySelector(`input[name="cuChristmasQ${i}"]:checked`);
+  if(!selected){notice.textContent=`Please answer question ${i+1} before submitting.`;return}
+  answers.push(Number(selected.value));
+ }
+ if(!confirm('Submit your Christmas Trivia answers? You only get one attempt on this CircleUp account.'))return;
+ btn.disabled=true;btn.textContent='Submitting…';notice.textContent='';
+ try{
+  const {data,error}=await db.rpc('submit_circleup_christmas_trivia',{p_answers:answers});
+  if(error)throw error;
+  if(!data||typeof data.score!=='number')throw new Error('The quiz submission returned an unexpected response.');
+  if(data.already_completed){
+   renderChristmasTrivia({score:data.score,created_at:data.created_at||new Date().toISOString()});
+   return;
+  }
+  renderChristmasTrivia({score:data.score,created_at:data.created_at||new Date().toISOString()});
+ }catch(e){
+  notice.textContent=e.message||'Could not submit your answers. Your attempt has not been confirmed.';
+  btn.disabled=false;btn.textContent='Submit answers';
+ }
+}
+
 function guessCircleNumber(){const v=Number($('cuGuessInput').value);if(!Number.isInteger(v)||v<1||v>100){$('cuGuessResult').textContent='Enter a whole number from 1 to 100.';return}if(v===window.cuGameSecret){$('cuGuessResult').textContent='Correct! New number generated.';window.cuGameSecret=Math.floor(Math.random()*100)+1}else $('cuGuessResult').textContent=v<window.cuGameSecret?'Too low. Try again.':'Too high. Try again.'}
 function newCircleMath(){const a=Math.floor(Math.random()*12)+1,b=Math.floor(Math.random()*12)+1,op=Math.random()<.5?'+':'×';window.cuMathExpected=op==='+'?a+b:a*b;$('cuMathQuestion').textContent=`${a} ${op} ${b} = ?`;$('cuMathAnswer').value='';$('cuMathResult').textContent=''}
 function checkCircleMath(){const v=Number($('cuMathAnswer').value);$('cuMathResult').textContent=v===window.cuMathExpected?'Correct!':'Not quite — try again.'}
