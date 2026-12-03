@@ -1689,11 +1689,21 @@ async function renderGames(){
  root.innerHTML='<section class="panel empty">Loading the Games Arcade…</section>';
  const {data:role}=await db.from('admin_roles').select('role').eq('user_id',currentUser.id).maybeSingle();
  const isAdmin=role?.role==='admin';
- const {data:games,error}=await db.from('circleup_games').select('id,title,description,storage_path,user_id,status,created_at').order('created_at',{ascending:false}).limit(100);
+ const [{data:games,error},{data:controlRows,error:controlError}]=await Promise.all([
+  db.from('circleup_games').select('id,title,description,storage_path,user_id,status,created_at,is_enabled').order('created_at',{ascending:false}).limit(100),
+  db.from('circleup_game_controls').select('game_code,is_enabled')
+ ]);
  if(error)throw new Error(error.message+' — run the CircleUp Games SQL setup shown below first.');
- const approved=(games||[]).filter(g=>g.status==='approved');
+ if(controlError)throw new Error('Game controls database setup is missing: '+controlError.message);
+ const gameEnabled=Object.fromEntries((controlRows||[]).map(x=>[x.game_code,x.is_enabled]));
+ const enabled=(code)=>gameEnabled[code]!==false;
+ const approved=(games||[]).filter(g=>g.status==='approved'&&g.is_enabled!==false);
  const mine=(games||[]).filter(g=>g.user_id===currentUser.id&&g.status!=='approved');
  const pending=isAdmin?(games||[]).filter(g=>g.status==='pending'):[];
+ let adminProfiles=[];
+ if(isAdmin){const {data,error:profileError}=await db.from('profiles').select('id,username,display_name').order('username').limit(250);if(profileError)throw profileError;adminProfiles=data||[]}
+ const builtinControls=[['number_guess','Number Guess'],['quick_math','Quick Math'],['christmas_trivia_2026','Christmas Trivia'],['christmas_mystery_2026','Christmas Mystery']];
+ const resetTargets=`<option value="">Everyone (reset all attempts)</option>${adminProfiles.map(u=>`<option value="${u.id}">${gameEscape(u.display_name||u.username)} (@${gameEscape(u.username)})</option>`).join('')}`;
  root.innerHTML=`
  <section class="games-hero"><span class="game-pill">CIRCLEUP ARCADE</span><h2 style="margin:10px 0 6px">Play. Create. Share.</h2><p class="muted" style="margin:0">Play community-made games or submit your own self-contained HTML5 game. New submissions are reviewed before everyone can play them.</p></section>
  <section class="panel"><h3>Submit your own HTML5 game</h3><p class="muted tiny">Upload one self-contained <strong>.html</strong> file. Put the CSS, JavaScript, and any images/audio directly inside that file. Game uploads use the maximum file size allowed by your Supabase project and require admin approval.</p>
@@ -1702,17 +1712,36 @@ async function renderGames(){
  <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cuGamePreviewBtn" class="secondary" type="button" onclick="previewCommunityGame()">Preview game</button><button id="cuGameSubmitBtn" type="button" onclick="submitCommunityGame()">Submit for approval</button></div><div id="cuGameNotice"></div><div id="cuGamePreview" class="game-frame-wrap hidden" style="margin-top:14px"></div>
  </section>
  ${mine.length?`<section class="panel"><h3>Your submissions</h3>${mine.map(g=>`<div class="game-review"><div><strong>${gameEscape(g.title)}</strong><div class="game-small">${gameEscape(g.description||'No description')} · ${g.status==='pending'?'Awaiting review':'Not approved'}</div></div><span class="game-pill">${gameEscape(g.status.toUpperCase())}</span></div>`).join('')}</section>`:''}
- ${isAdmin?`<section class="panel"><h3>Game review queue <span class="game-pill">${pending.length} pending</span></h3>${pending.length?pending.map(g=>`<div class="game-review"><div><strong>${gameEscape(g.title)}</strong><div class="game-small">${gameEscape(g.description||'No description')} · Submitted ${new Date(g.created_at).toLocaleDateString()}</div></div><div style="display:flex;gap:8px"><button onclick="reviewCommunityGame('${g.id}','approved')">Approve</button><button class="danger" onclick="reviewCommunityGame('${g.id}','rejected')">Reject</button></div></div>`).join(''):'<p class="muted">No games are waiting for review.</p>'}</section>`:''}
+ ${isAdmin?`<section class="panel"><h3>Game review queue <span class="game-pill">${pending.length} pending</span></h3>${pending.length?pending.map(g=>`<div class="game-review"><div><strong>${gameEscape(g.title)}</strong><div class="game-small">${gameEscape(g.description||'No description')} · Submitted ${new Date(g.created_at).toLocaleDateString()}</div></div><div style="display:flex;gap:8px"><button onclick="reviewCommunityGame('${g.id}','approved')">Approve</button><button class="danger" onclick="reviewCommunityGame('${g.id}','rejected')">Reject</button></div></div>`).join(''):'<p class="muted">No games are waiting for review.</p>'}</section>
+ <section class="panel"><h3>Admin Game Controls</h3><p class="muted tiny">Turn games on or off for everyone. Reset saved one-attempt games for everyone or one selected member.</p>
+ <div class="games-grid">${builtinControls.map(([code,label])=>`<article class="game-card"><strong>${gameEscape(label)}</strong><p class="game-small">${enabled(code)?'Visible to members':'Currently hidden from members'}</p><button class="${enabled(code)?'danger':'secondary'}" onclick="setCircleUpGameEnabled('${code}',${!enabled(code)})">Turn ${enabled(code)?'OFF':'ON'}</button>${['christmas_trivia_2026','christmas_mystery_2026'].includes(code)?`<div class="field" style="margin-top:10px"><label>Reset attempts for</label><select id="resetTarget_${code}">${resetTargets}</select></div><button class="secondary" onclick="resetCircleUpGameAttempts('${code}')">Reset tries</button>`:''}</article>`).join('')}
+ ${(games||[]).filter(g=>g.status==='approved').map(g=>`<article class="game-card"><strong>${gameEscape(g.title)}</strong><p class="game-small">Community game · ${g.is_enabled===false?'Off':'On'}</p><button class="${g.is_enabled===false?'secondary':'danger'}" onclick="setCircleUpGameEnabled('community:${g.id}',${g.is_enabled===false})">Turn ${g.is_enabled===false?'ON':'OFF'}</button></article>`).join('')}
+ </div><div id="cuGameAdminNotice" class="game-small" aria-live="polite"></div></section>`:''}
  <section><h3>Community games</h3><div id="cuApprovedGames" class="games-grid">${approved.length?approved.map(g=>`<article class="game-card"><span class="game-pill">HTML5 GAME</span><h3>${gameEscape(g.title)}</h3><p>${gameEscape(g.description||'Community-made game')}</p><div class="game-actions"><button onclick="playCommunityGame('${g.id}')">Play game</button>${g.user_id===currentUser.id||isAdmin?`<button class="secondary" onclick="removeCommunityGame('${g.id}')">Remove</button>`:''}</div></article>`).join(''):'<div class="panel empty">No approved community games yet. Submit the first one!</div>'}</div></section>
  <section class="panel"><h3>Built-in games</h3><p class="muted tiny">These small games are built directly into CircleUp and need no uploads.</p><div class="games-grid">
- <article class="game-card"><span class="game-pill">CLASSIC</span><h3>Number Guess</h3><p>Guess the secret number from 1 to 100.</p><div class="field"><input id="cuGuessInput" type="number" min="1" max="100" placeholder="Enter a number"></div><button onclick="guessCircleNumber()">Guess</button><div id="cuGuessResult" class="game-small"></div></article>
- <article class="game-card"><span class="game-pill">PUZZLE</span><h3>Quick Math</h3><p>Solve a quick math question.</p><strong id="cuMathQuestion">Press New Question</strong><input id="cuMathAnswer" type="number" placeholder="Your answer"><button onclick="checkCircleMath()">Check answer</button><button class="secondary" onclick="newCircleMath()">New question</button><div id="cuMathResult" class="game-small"></div></article>
- <article class="game-card"><span class="game-pill">SEASONAL · ONE ATTEMPT</span><h3>🎄 Christmas Trivia</h3><p>Test your Christmas knowledge with 10 questions. Your score is saved to your CircleUp account.</p><button onclick="openChristmasTrivia()">Play Christmas Trivia</button><div class="game-small">10 questions · one attempt per account</div></article>
+ ${enabled('number_guess')?`<article class="game-card"><span class="game-pill">CLASSIC</span><h3>Number Guess</h3><p>Guess the secret number from 1 to 100.</p><div class="field"><input id="cuGuessInput" type="number" min="1" max="100" placeholder="Enter a number"></div><button onclick="guessCircleNumber()">Guess</button><div id="cuGuessResult" class="game-small"></div></article>`:''}
+ ${enabled('quick_math')?`<article class="game-card"><span class="game-pill">PUZZLE</span><h3>Quick Math</h3><p>Solve a quick math question.</p><strong id="cuMathQuestion">Press New Question</strong><input id="cuMathAnswer" type="number" placeholder="Your answer"><button onclick="checkCircleMath()">Check answer</button><button class="secondary" onclick="newCircleMath()">New question</button><div id="cuMathResult" class="game-small"></div></article>`:''}
+ ${enabled('christmas_trivia_2026')?`<article class="game-card"><span class="game-pill">SEASONAL · ONE ATTEMPT</span><h3>🎄 Christmas Trivia</h3><p>Test your Christmas knowledge with 10 questions. Your score is saved to your CircleUp account.</p><button onclick="openChristmasTrivia()">Play Christmas Trivia</button><div class="game-small">10 questions · one attempt per account</div></article>`:''}
+ ${enabled('christmas_mystery_2026')?`<article class="game-card"><span class="game-pill">CHRISTMAS · DETECTIVE CASE</span><h3>🔎 Christmas Mystery</h3><p>Investigate the missing North Pole present list, crack five clues, and identify the culprit.</p><button onclick="openChristmasMystery()">Investigate the mystery</button><div class="game-small">One attempt · 150 Snowflakes when solved (admin verified)</div></article>`:''}
  </div></section>`;
  window.cuGameSecret=Math.floor(Math.random()*100)+1;
  window.cuMathExpected=null;
- newCircleMath();
+ if(enabled('quick_math'))newCircleMath();
 }
+async function setCircleUpGameEnabled(code,enabled){
+ const notice=$('cuGameAdminNotice');if(notice)notice.textContent='Saving game setting…';
+ try{const {error}=await db.rpc('set_circleup_game_enabled',{p_game_code:code,p_enabled:enabled});if(error)throw error;if(notice)notice.textContent='Game setting saved.';await renderGames()}
+ catch(e){if(notice)notice.textContent='Could not update game: '+(e.message||e);else alert(e.message||e)}
+}
+async function resetCircleUpGameAttempts(code){
+ const target=$('resetTarget_'+code)?.value||null;
+ const label=target?'this member’s':'everyone’s';
+ if(!confirm(`Reset ${label} ${code==='christmas_trivia_2026'?'Christmas Trivia':'Christmas Mystery'} attempt? They will be able to play again.`))return;
+ const notice=$('cuGameAdminNotice');if(notice)notice.textContent='Resetting attempts…';
+ try{const {data,error}=await db.rpc('reset_circleup_game_attempts',{p_game_code:code,p_user_id:target});if(error)throw error;if(notice)notice.textContent=`Reset complete. ${Number(data)||0} attempt(s) cleared.`;await renderGames()}
+ catch(e){if(notice)notice.textContent='Could not reset attempts: '+(e.message||e);else alert(e.message||e)}
+}
+
 function getCommunityGameFile(){const f=$('cuGameFile')?.files?.[0];if(!f)throw new Error('Choose an HTML file first.');if(!/\.html?$/i.test(f.name))throw new Error('Choose an HTML file (.html or .htm).');return f}
 function sandboxGameHTML(source){
  // Restrictive CSP: inline game code is allowed, but remote scripts/network requests are blocked.
@@ -1777,8 +1806,8 @@ async function submitCommunityGame(){
  finally{btn.disabled=false}
 }
 async function playCommunityGame(id){
- const {data:game,error}=await db.from('circleup_games').select('title,storage_path,status').eq('id',id).maybeSingle();
- if(error||!game||game.status!=='approved'){alert(error?.message||'This game is not available.');return}
+ const {data:game,error}=await db.from('circleup_games').select('title,storage_path,status,is_enabled').eq('id',id).maybeSingle();
+ if(error||!game||game.status!=='approved'||game.is_enabled===false){alert(error?.message||'This game is not available or has been turned off.');return}
  const {data:link,error:linkError}=await db.storage.from(CU_GAME_BUCKET).createSignedUrl(game.storage_path,300);
  if(linkError)throw linkError;
  const response=await fetch(link.signedUrl);if(!response.ok)throw new Error('Could not load game file.');
@@ -1868,6 +1897,40 @@ async function submitChristmasTrivia(){
   notice.textContent=e.message||'Could not submit your answers. Your attempt has not been confirmed.';
   btn.disabled=false;btn.textContent='Submit answers';
  }
+}
+
+const CU_MYSTERY_CODE='christmas_mystery_2026';
+async function openChristmasMystery(){
+ const root=$('viewContent');root.innerHTML='<section class="panel empty">Opening the North Pole case file…</section>';
+ try{const {data:attempt,error}=await db.from('circleup_game_quiz_attempts').select('score,created_at').eq('user_id',currentUser.id).eq('quiz_code',CU_MYSTERY_CODE).maybeSingle();if(error)throw error;renderChristmasMystery(attempt)}
+ catch(e){root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><h2>Christmas Mystery</h2><p class="muted">Could not load the case file: ${escapeHTML(e.message||e)}</p></section>`}
+}
+function renderChristmasMystery(attempt){
+ const root=$('viewContent');
+ if(attempt){const solved=Number(attempt.score)===1;root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><div class="games-hero" style="margin-top:14px"><span class="game-pill">CASE CLOSED</span><h2>🔎 The Missing Christmas List</h2><h3>${solved?'Mystery solved!':'Attempt recorded'}</h3><p class="muted">${solved?'You correctly identified the culprit and solved the case. Send a screenshot to the admin to claim 150 Snowflakes.':'That accusation was not correct. This account has used its one attempt. Ask the admin if a reset is needed.'}</p><strong>${solved?'150 Snowflakes pending admin verification':'0 Snowflakes'}</strong><p class="game-small">Completed ${new Date(attempt.created_at).toLocaleString()}</p></div></section>`;return}
+ root.innerHTML=`<section class="panel"><div class="compose-foot"><div><span class="game-pill">NORTH POLE CASE FILE · ONE ATTEMPT</span><h2 style="margin:10px 0 4px">🔎 The Missing Christmas List</h2><p class="muted tiny">Christmas Eve · North Pole · 150 Snowflakes for a correct solution</p></div><button class="secondary" onclick="renderGames()">← Back to Games</button></div>
+ <div class="games-hero"><h3>The case</h3><p>Santa's master present list has vanished from his office. Without it, the deliveries cannot be organized. Four people were near the office, but one person secretly moved the list. Examine the evidence before making your one final accusation.</p></div>
+ <h3>Suspects</h3><div class="games-grid">
+ <article class="game-card"><strong>Elf Bernard</strong><p>Works in the wrapping room. Says he was fixing a printing mistake.</p></article>
+ <article class="game-card"><strong>Rudolph</strong><p>Was checking the sleigh route. Says he never entered the office.</p></article>
+ <article class="game-card"><strong>Mrs. Claus</strong><p>Was preparing cocoa in the kitchen. Says she saw someone carrying paper.</p></article>
+ <article class="game-card"><strong>Elf Tinsel</strong><p>Was sorting letters. Says the list was already missing when they arrived.</p></article></div>
+ <h3 style="margin-top:18px">Evidence — open all five clues</h3><div class="games-grid">
+ ${[['Clue 1 · The printer','The office printer log shows a reprint request from the wrapping room shortly after the list disappeared.'],['Clue 2 · Paper scraps','A torn scrap beside the printer reads: “Please correct the names before the big delivery.”'],['Clue 3 · The footprints','A trail of tiny green glitter footprints leads from the office toward the wrapping room.'],['Clue 4 · The witness','Mrs. Claus remembers seeing someone carrying a freshly printed sheet, not a stack of letters.'],['Clue 5 · The note','A note in the wrapping room says: “I moved the master copy so I could fix the printing mistake before Santa saw it.”']].map(([h,t],i)=>`<details class="game-card"><summary><strong>${h}</strong></summary><p>${t}</p></details>`).join('')}
+ </div><div class="panel" style="margin-top:18px"><h3>Make your final accusation</h3><p class="muted tiny">Choose the suspect, hiding place, and reason supported by the clues.</p>
+ <div class="field"><label for="cuMysterySuspect">Who took the list?</label><select id="cuMysterySuspect"><option value="">Choose a suspect</option><option>Elf Bernard</option><option>Rudolph</option><option>Mrs. Claus</option><option>Elf Tinsel</option></select></div>
+ <div class="field"><label for="cuMysteryLocation">Where is the list?</label><select id="cuMysteryLocation"><option value="">Choose a location</option><option>The wrapping room</option><option>The kitchen</option><option>The sleigh garage</option><option>The mailroom</option></select></div>
+ <div class="field"><label for="cuMysteryReason">Why was it moved?</label><select id="cuMysteryReason"><option value="">Choose a motive</option><option value="printing_error">To fix a printing mistake before Santa saw it</option><option value="steal">To steal the presents</option><option value="hide">To cancel Christmas</option><option value="prank">To play a prank on Santa</option></select></div>
+ <button id="cuMysterySubmit" onclick="submitChristmasMystery()">Submit final accusation</button><div id="cuMysteryNotice" class="game-small" aria-live="polite"></div></div></section>`;
+}
+async function submitChristmasMystery(){
+ const btn=$('cuMysterySubmit'),notice=$('cuMysteryNotice');if(!btn||btn.disabled)return;
+ const suspect=$('cuMysterySuspect')?.value,location=$('cuMysteryLocation')?.value,reason=$('cuMysteryReason')?.value;
+ if(!suspect||!location||!reason){notice.textContent='Choose all three parts of your accusation first.';return}
+ if(!confirm('Submit your final accusation? You only get one attempt.'))return;
+ btn.disabled=true;btn.textContent='Submitting…';notice.textContent='';
+ try{const {data,error}=await db.rpc('submit_circleup_christmas_mystery',{p_suspect:suspect,p_location:location,p_reason:reason});if(error)throw error;renderChristmasMystery({score:data.score,created_at:data.created_at||new Date().toISOString()})}
+ catch(e){notice.textContent=e.message||'Could not submit the accusation.';btn.disabled=false;btn.textContent='Submit final accusation'}
 }
 
 function guessCircleNumber(){const v=Number($('cuGuessInput').value);if(!Number.isInteger(v)||v<1||v>100){$('cuGuessResult').textContent='Enter a whole number from 1 to 100.';return}if(v===window.cuGameSecret){$('cuGuessResult').textContent='Correct! New number generated.';window.cuGameSecret=Math.floor(Math.random()*100)+1}else $('cuGuessResult').textContent=v<window.cuGameSecret?'Too low. Try again.':'Too high. Try again.'}
@@ -2660,5 +2723,3 @@ async function toggleVaultBadge(code){const {data:rows,error:readError}=await db
 </div>
 </body>
 </html>
-
-  
