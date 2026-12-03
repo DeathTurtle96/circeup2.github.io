@@ -703,7 +703,12 @@ async function renderSafetySettings(){
   finally{btn.disabled=false;btn.textContent='Change password'}
  };
 }
-function renderPostTextWithTags(value){return escapeHTML(value||'').replace(/#([a-z0-9_]{1,40})/gi,(m,t)=>`<button class="tag-link" type="button" onclick="openHashtag('${t.toLowerCase()}')">#${t}</button>`)}
+function decodePostEntities(value){
+ const decoder=document.createElement('textarea');
+ decoder.innerHTML=String(value??'');
+ return decoder.value;
+}
+function renderPostTextWithTags(value){return escapeHTML(decodePostEntities(value)).replace(/#([a-z0-9_]{1,40})/gi,(m,t)=>`<button class="tag-link" type="button" onclick="openHashtag('${t.toLowerCase()}')">#${t}</button>`)}
 async function openHashtag(tag){const clean=String(tag||'').toLowerCase().replace(/[^a-z0-9_]/g,'').slice(0,40);if(!clean)return;const {data:links,error}=await db.from('circleup_post_hashtags').select('post_id').eq('hashtag',clean).limit(100);if(error){alert('Could not load hashtag: '+error.message);return}const ids=(links||[]).map(x=>x.post_id);$('viewTitle').textContent='#'+clean;$('viewContent').innerHTML=`<section class="panel"><h2>#${escapeHTML(clean)}</h2><p class="muted">Posts using this hashtag</p><button class="secondary small" onclick="showView('explore')">Back to Explore</button></section><div id="hashtagPosts"><section class="panel empty">Loading…</section></div>`;if(!ids.length){$('hashtagPosts').innerHTML='<section class="panel empty">No posts use this hashtag yet.</section>';return}const {data:posts,error:e}=await db.from('posts').select('id,author_id,body,image_url,media_type,created_at,profiles!posts_author_id_fkey(id,username,display_name,avatar_url),likes(user_id),comments(id)').in('id',ids).order('created_at',{ascending:false});if(e)throw e;$('hashtagPosts').innerHTML=posts?.length?renderPostCards(posts):'<section class="panel empty">No posts available.</section>'}
 async function repostPost(postId){const {data:existing,error:lookupError}=await db.from('circleup_reposts').select('id').eq('user_id',currentUser.id).eq('post_id',postId).maybeSingle();if(lookupError){alert('Could not check repost status: '+lookupError.message);return}if(existing){if(!confirm('Remove your repost?'))return;const {error}=await db.from('circleup_reposts').delete().eq('id',existing.id).eq('user_id',currentUser.id);if(error){alert('Could not remove repost: '+error.message);return}alert('Repost removed.')}else{const commentary=prompt('Add a note to your repost (optional):','');if(commentary===null)return;const {error}=await db.from('circleup_reposts').insert({user_id:currentUser.id,post_id:postId,commentary:commentary.trim().slice(0,500)});if(error){alert('Could not repost: '+error.message);return}alert('Post reposted to your profile and feed.')}if(currentView==='home')await loadFeed();else if(currentView==='profile')await renderProfile();}
 async function toggleFeaturedPost(postId){try{const {data:theme,error}=await db.from('circleup_profile_themes').select('featured_post_ids').eq('user_id',currentUser.id).maybeSingle();if(error)throw error;const ids=Array.isArray(theme?.featured_post_ids)?theme.featured_post_ids:[];const next=ids.includes(postId)?ids.filter(x=>x!==postId):[...ids,postId];if(next.length>3)throw new Error('You can feature up to 3 posts.');const {error:saveError}=await db.from('circleup_profile_themes').upsert({user_id:currentUser.id,featured_post_ids:next,updated_at:new Date().toISOString()},{onConflict:'user_id'});if(saveError)throw saveError;await renderProfile()}catch(e){alert('Could not update featured posts: '+(e.message||e))}}
@@ -2655,3 +2660,5 @@ async function toggleVaultBadge(code){const {data:rows,error:readError}=await db
 </div>
 </body>
 </html>
+
+  
