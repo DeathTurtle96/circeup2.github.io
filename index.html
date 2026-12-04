@@ -1708,7 +1708,7 @@ async function renderGames(){
  const pending=isAdmin?(games||[]).filter(g=>g.status==='pending'):[];
  let adminProfiles=[];
  if(isAdmin){const {data,error:profileError}=await db.from('profiles').select('id,username,display_name').order('username').limit(250);if(profileError)throw profileError;adminProfiles=data||[]}
- const builtinControls=[['number_guess','Number Guess'],['quick_math','Quick Math'],['christmas_trivia_2026','Christmas Trivia'],['christmas_mystery_2026','Christmas Mystery']];
+ const builtinControls=[['number_guess','Number Guess'],['quick_math','Quick Math'],['christmas_trivia_2026','Christmas Trivia'],['christmas_mystery_2026','Christmas Mystery'],['christmas_movie_guess_2026','Guess the Christmas Movie']];
  const resetTargets=`<option value="">Everyone (reset all attempts)</option>${adminProfiles.map(u=>`<option value="${u.id}">${gameEscape(u.display_name||u.username)} (@${gameEscape(u.username)})</option>`).join('')}`;
  root.innerHTML=`
  <section class="games-hero"><span class="game-pill">CIRCLEUP ARCADE</span><h2 style="margin:10px 0 6px">Play. Create. Share.</h2><p class="muted" style="margin:0">Play community-made games or submit your own self-contained HTML5 game. New submissions are reviewed before everyone can play them.</p></section>
@@ -1720,7 +1720,7 @@ async function renderGames(){
  ${mine.length?`<section class="panel"><h3>Your submissions</h3>${mine.map(g=>`<div class="game-review"><div><strong>${gameEscape(g.title)}</strong><div class="game-small">${gameEscape(g.description||'No description')} · ${g.status==='pending'?'Awaiting review':'Not approved'}</div></div><span class="game-pill">${gameEscape(g.status.toUpperCase())}</span></div>`).join('')}</section>`:''}
  ${isAdmin?`<section class="panel"><h3>Game review queue <span class="game-pill">${pending.length} pending</span></h3>${pending.length?pending.map(g=>`<div class="game-review"><div><strong>${gameEscape(g.title)}</strong><div class="game-small">${gameEscape(g.description||'No description')} · Submitted ${new Date(g.created_at).toLocaleDateString()}</div></div><div style="display:flex;gap:8px"><button onclick="reviewCommunityGame('${g.id}','approved')">Approve</button><button class="danger" onclick="reviewCommunityGame('${g.id}','rejected')">Reject</button></div></div>`).join(''):'<p class="muted">No games are waiting for review.</p>'}</section>
  <details class="panel cu-game-controls-dropdown"><summary><strong>Admin Game Controls</strong><span class="muted tiny">Manage game access and reset attempts</span></summary><div class="cu-game-controls-content"><p class="muted tiny">Turn games on or off for everyone. Reset saved one-attempt games for everyone or one selected member.</p>
- <div class="games-grid">${builtinControls.map(([code,label])=>`<article class="game-card"><strong>${gameEscape(label)}</strong><p class="game-small">${enabled(code)?'Visible to members':'Currently hidden from members'}</p><button class="${enabled(code)?'danger':'secondary'}" onclick="setCircleUpGameEnabled('${code}',${!enabled(code)})">Turn ${enabled(code)?'OFF':'ON'}</button>${['christmas_trivia_2026','christmas_mystery_2026'].includes(code)?`<div class="field" style="margin-top:10px"><label>Reset attempts for</label><select id="resetTarget_${code}">${resetTargets}</select></div><button class="secondary" onclick="resetCircleUpGameAttempts('${code}')">Reset tries</button>`:''}</article>`).join('')}
+ <div class="games-grid">${builtinControls.map(([code,label])=>`<article class="game-card"><strong>${gameEscape(label)}</strong><p class="game-small">${enabled(code)?'Visible to members':'Currently hidden from members'}</p><button class="${enabled(code)?'danger':'secondary'}" onclick="setCircleUpGameEnabled('${code}',${!enabled(code)})">Turn ${enabled(code)?'OFF':'ON'}</button>${['christmas_trivia_2026','christmas_mystery_2026','christmas_movie_guess_2026'].includes(code)?`<div class="field" style="margin-top:10px"><label>Reset attempts for</label><select id="resetTarget_${code}">${resetTargets}</select></div><button class="secondary" onclick="resetCircleUpGameAttempts('${code}')">Reset tries</button>`:''}</article>`).join('')}
  ${(games||[]).filter(g=>g.status==='approved').map(g=>`<article class="game-card"><strong>${gameEscape(g.title)}</strong><p class="game-small">Community game · ${g.is_enabled===false?'Off':'On'}</p><button class="${g.is_enabled===false?'secondary':'danger'}" onclick="setCircleUpGameEnabled('community:${g.id}',${g.is_enabled===false})">Turn ${g.is_enabled===false?'ON':'OFF'}</button></article>`).join('')}
  </div><div id="cuGameAdminNotice" class="game-small" aria-live="polite"></div></div></details>`:''}
  <section><h3>Community games</h3><div id="cuApprovedGames" class="games-grid">${approved.length?approved.map(g=>`<article class="game-card"><span class="game-pill">HTML5 GAME</span><h3>${gameEscape(g.title)}</h3><p>${gameEscape(g.description||'Community-made game')}</p><div class="game-actions"><button onclick="playCommunityGame('${g.id}')">Play game</button>${g.user_id===currentUser.id||isAdmin?`<button class="secondary" onclick="removeCommunityGame('${g.id}')">Remove</button>`:''}</div></article>`).join(''):'<div class="panel empty">No approved community games yet. Submit the first one!</div>'}</div></section>
@@ -1729,6 +1729,7 @@ async function renderGames(){
  ${enabled('quick_math')?`<article class="game-card"><span class="game-pill">PUZZLE</span><h3>Quick Math</h3><p>Solve a quick math question.</p><strong id="cuMathQuestion">Press New Question</strong><input id="cuMathAnswer" type="number" placeholder="Your answer"><button onclick="checkCircleMath()">Check answer</button><button class="secondary" onclick="newCircleMath()">New question</button><div id="cuMathResult" class="game-small"></div></article>`:''}
  ${enabled('christmas_trivia_2026')?`<article class="game-card"><span class="game-pill">SEASONAL · ONE ATTEMPT</span><h3>🎄 Christmas Trivia</h3><p>Test your Christmas knowledge with 10 questions. Your score is saved to your CircleUp account.</p><button onclick="openChristmasTrivia()">Play Christmas Trivia</button><div class="game-small">10 questions · one attempt per account</div></article>`:''}
  ${enabled('christmas_mystery_2026')?`<article class="game-card"><span class="game-pill">CHRISTMAS · DETECTIVE CASE</span><h3>🔎 Christmas Mystery</h3><p>Investigate the missing North Pole present list, crack five clues, and identify the culprit.</p><button onclick="openChristmasMystery()">Investigate the mystery</button><div class="game-small">One attempt · 150 Snowflakes when solved (admin verified)</div></article>`:''}
+ ${enabled('christmas_movie_guess_2026')?`<article class="game-card"><span class="game-pill">CHRISTMAS · EMOJI GAME</span><h3>🎬 Guess the Christmas Movie</h3><p>Can you recognize 10 Christmas movies from simple emoji clues?</p><button onclick="openChristmasMovieGuess()">Play Guess the Movie</button><div class="game-small">10 easy rounds · up to 200 Snowflakes · one attempt</div></article>`:''}
  </div></section>`;
  window.cuGameSecret=Math.floor(Math.random()*100)+1;
  window.cuMathExpected=null;
@@ -1742,7 +1743,8 @@ async function setCircleUpGameEnabled(code,enabled){
 async function resetCircleUpGameAttempts(code){
  const target=$('resetTarget_'+code)?.value||null;
  const label=target?'this member’s':'everyone’s';
- if(!confirm(`Reset ${label} ${code==='christmas_trivia_2026'?'Christmas Trivia':'Christmas Mystery'} attempt? They will be able to play again.`))return;
+ const gameName=code==='christmas_trivia_2026'?'Christmas Trivia':code==='christmas_movie_guess_2026'?'Guess the Christmas Movie':'Christmas Mystery';
+ if(!confirm(`Reset ${label} ${gameName} attempt? They will be able to play again.`))return;
  const notice=$('cuGameAdminNotice');if(notice)notice.textContent='Resetting attempts…';
  try{const {data,error}=await db.rpc('reset_circleup_game_attempts',{p_game_code:code,p_user_id:target});if(error)throw error;if(notice)notice.textContent=`Reset complete. ${Number(data)||0} attempt(s) cleared.`;await renderGames()}
  catch(e){if(notice)notice.textContent='Could not reset attempts: '+(e.message||e);else alert(e.message||e)}
@@ -1903,6 +1905,62 @@ async function submitChristmasTrivia(){
   notice.textContent=e.message||'Could not submit your answers. Your attempt has not been confirmed.';
   btn.disabled=false;btn.textContent='Submit answers';
  }
+}
+
+const CU_CHRISTMAS_MOVIE_CODE='christmas_movie_guess_2026';
+const CU_CHRISTMAS_MOVIE_QUESTIONS=[
+ {emoji:'🏠 👦 🧳 😱',q:'Which Christmas movie is this?',a:['Home Alone','Elf','The Grinch','The Polar Express']},
+ {emoji:'🧝‍♂️ 🎅 🎄 🍬',q:'Which Christmas movie is this?',a:['The Grinch','Elf','Rudolph the Red-Nosed Reindeer','The Santa Clause']},
+ {emoji:'💚 😠 🎄 🎁',q:'Which Christmas movie is this?',a:['Frosty the Snowman','Home Alone','The Grinch','Klaus']},
+ {emoji:'🚂 ❄️ 🎅 🔔',q:'Which Christmas movie is this?',a:['Elf','Rudolph','The Santa Clause','The Polar Express']},
+ {emoji:'🎅 📜 ✍️ 🛷',q:'Which Christmas movie is this?',a:['The Santa Clause','Home Alone','A Christmas Story','The Grinch']},
+ {emoji:'🦌 🔴 👃 🌟',q:'Which Christmas movie is this?',a:['The Polar Express','Rudolph the Red-Nosed Reindeer','Frosty the Snowman','Elf']},
+ {emoji:'☃️ 🎩 ❄️ 🎶',q:'Which Christmas movie is this?',a:['The Grinch','Klaus','Frosty the Snowman','Home Alone']},
+ {emoji:'👦 🐶 🎄 ⭐',q:'Which Christmas movie is this?',a:['The Santa Clause','The Grinch','Rudolph','A Charlie Brown Christmas']},
+ {emoji:'🎃 🌙 🎄 👻',q:'Which Christmas movie is this?',a:['The Nightmare Before Christmas','A Charlie Brown Christmas','Elf','The Polar Express']},
+ {emoji:'🐸 🎭 🎄 📖',q:'Which Christmas movie is this?',a:['Rudolph','The Muppet Christmas Carol','Frosty the Snowman','The Santa Clause']}
+];
+
+async function openChristmasMovieGuess(){
+ const root=$('viewContent');root.innerHTML='<section class="panel empty">Loading the Christmas movie game…</section>';
+ try{
+  const {data:attempt,error}=await db.from('circleup_game_quiz_attempts').select('score,created_at').eq('user_id',currentUser.id).eq('quiz_code',CU_CHRISTMAS_MOVIE_CODE).maybeSingle();
+  if(error)throw error;
+  renderChristmasMovieGuess(attempt);
+ }catch(e){
+  root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><h2>🎬 Guess the Christmas Movie</h2><p class="muted">The game could not load. The database setup may be incomplete.</p><p class="game-small">${escapeHTML(e.message||'Unknown error')}</p></section>`;
+ }
+}
+
+function renderChristmasMovieGuess(attempt){
+ const root=$('viewContent');
+ if(attempt){
+  const score=Math.max(0,Math.min(10,Number(attempt.score)||0));
+  const snowflakes=score*10+(score===10?100:0);
+  root.innerHTML=`<section class="panel"><button class="secondary" onclick="renderGames()">← Back to Games</button><div class="games-hero" style="margin-top:14px"><span class="game-pill">ATTEMPT COMPLETED</span><h2>🎬 Guess the Christmas Movie</h2><div style="font-size:48px;font-weight:800;color:var(--accent,#e8c75f);margin:14px 0">${score}/10</div><h3>${score===10?'Perfect movie streak!':score>=7?'Great job!':score>=4?'Nice try!':'Thanks for playing!'}</h3><p class="muted">Your score is saved. Send a screenshot to the CircleUp admin to verify your Snowflake reward.</p><strong style="font-size:22px;color:var(--accent,#e8c75f)">${snowflakes} Snowflakes pending admin verification</strong><p class="game-small">10 Snowflakes per correct answer${score===10?' + 100 perfect-score bonus':''}. Completed ${new Date(attempt.created_at).toLocaleString()}</p><p class="muted tiny">This account has used its one attempt. An admin can reset it if needed.</p></div></section>`;
+  return;
+ }
+ root.innerHTML=`<section class="panel"><div class="compose-foot"><div><span class="game-pill">ONE ATTEMPT PER ACCOUNT</span><h2 style="margin:10px 0 4px">🎬 Guess the Christmas Movie</h2><p class="muted tiny">10 easy emoji clues · 10 Snowflakes per correct answer · 100 bonus for 10/10</p></div><button class="secondary" onclick="renderGames()">← Back to Games</button></div><div class="games-hero"><h3>How to play</h3><p>Look at the emojis, choose the Christmas movie they represent, and answer all 10 rounds. No timer — take your time!</p></div><div id="cuChristmasMovieQuestions"></div><button id="cuChristmasMovieSubmit" onclick="submitChristmasMovieGuess()">Submit answers</button><div id="cuChristmasMovieNotice" class="game-small" aria-live="polite"></div></section>`;
+ const box=$('cuChristmasMovieQuestions');
+ box.innerHTML=CU_CHRISTMAS_MOVIE_QUESTIONS.map((q,i)=>`<div class="question" style="padding:16px 0;border-bottom:1px solid var(--line,rgba(150,180,170,.2))"><h3>${i+1}. ${escapeHTML(q.q)}</h3><div style="font-size:36px;letter-spacing:5px;text-align:center;padding:12px 8px;border-radius:12px;background:var(--surface-2,rgba(120,150,140,.1));margin:8px 0 12px">${q.emoji}</div>${q.a.map((a,j)=>`<label class="option" style="display:block;padding:10px;margin:7px 0;border-radius:9px;background:var(--surface-2,rgba(120,150,140,.1));cursor:pointer"><input type="radio" name="cuChristmasMovieQ${i}" value="${j}" style="margin-right:9px"> ${escapeHTML(a)}</label>`).join('')}</div>`).join('');
+}
+
+async function submitChristmasMovieGuess(){
+ const btn=$('cuChristmasMovieSubmit'),notice=$('cuChristmasMovieNotice');if(!btn||btn.disabled)return;
+ const answers=[];
+ for(let i=0;i<CU_CHRISTMAS_MOVIE_QUESTIONS.length;i++){
+  const selected=document.querySelector(`input[name="cuChristmasMovieQ${i}"]:checked`);
+  if(!selected){notice.textContent=`Please choose an answer for round ${i+1}.`;return}
+  answers.push(Number(selected.value));
+ }
+ if(!confirm('Submit your 10 movie guesses? You only get one attempt on this CircleUp account.'))return;
+ btn.disabled=true;btn.textContent='Submitting…';notice.textContent='';
+ try{
+  const {data,error}=await db.rpc('submit_circleup_christmas_movie_guess',{p_answers:answers});
+  if(error)throw error;
+  if(!data||typeof data.score!=='number')throw new Error('The game submission returned an unexpected response.');
+  renderChristmasMovieGuess({score:data.score,created_at:data.created_at||new Date().toISOString()});
+ }catch(e){notice.textContent=e.message||'Could not submit your answers. Your attempt has not been confirmed.';btn.disabled=false;btn.textContent='Submit answers'}
 }
 
 const CU_MYSTERY_CODE='christmas_mystery_2026';
