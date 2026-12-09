@@ -605,13 +605,13 @@ async function adminSaveHalloweenControls(){const status=document.getElementById
 async function adminSaveHalloweenShopToggle(enabled){const status=document.getElementById('cuHalloweenShopToggleStatus');if(!status)return;status.textContent='Saving Halloween Shop setting…';const {error}=await db.from('circleup_holiday_theme_settings').update({halloween_shop_enabled:!!enabled,updated_at:new Date().toISOString(),updated_by:currentUser.id}).eq('id',true);if(error){status.textContent='Could not save: '+error.message;const box=document.getElementById('cuAdminHalloweenShopEnabled');if(box)box.checked=!enabled;return}circleUpHalloweenControls.shopEnabled=!!enabled;status.textContent='Saved. Halloween Shop is '+(enabled?'ON':'OFF')+'. '+(enabled?'Members can shop year-round.':'Members cannot open or purchase from the shop.');await loadHalloweenTrickTreat();await loadHalloweenShop()}
 async function adminSaveEasterControls(){const status=document.getElementById('cuEasterControlsStatus'),hunt=document.getElementById('cuAdminEasterHuntEnabled'),shop=document.getElementById('cuAdminEasterShopEnabled');if(!status||!hunt||!shop)return;status.textContent='Saving Easter controls…';const values={easter_hunt_enabled:hunt.checked,easter_shop_enabled:shop.checked,easter_hunt_starts_at:null,easter_hunt_ends_at:null,easter_shop_starts_at:null,easter_shop_ends_at:null,updated_at:new Date().toISOString(),updated_by:currentUser.id};const {error}=await db.from('circleup_holiday_theme_settings').update(values).eq('id',true);if(error){status.textContent='Could not save: '+error.message;return}circleUpEasterControls={huntEnabled:hunt.checked,shopEnabled:shop.checked};status.textContent='Saved. Egg Hunt: '+(hunt.checked?'ON':'OFF')+' · Easter Shop: '+(shop.checked?'ON':'OFF')+'.';await loadEasterHunt().catch(e=>{status.textContent='Saved, but the event display could not refresh: '+(e.message||'Unknown error')})}
 
-async function boot(user){currentUser=user;const {data:profile,error}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();if(error)throw error;if(!profile)throw new Error('Your profile is still being prepared. Please log out and try again in a moment.');myProfile=profile;await loadCircleUpHoliday();startPresence();$('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');renderCircleUpAmbientEasterEggs(circleUpActiveHoliday);$('miniName').textContent=profile.display_name;$('miniHandle').textContent='@'+profile.username;$('miniAvatar').innerHTML=profile.avatar_url?`<img src="${escapeHTML(profile.avatar_url)}" alt="">`:escapeHTML(initials(profile.display_name));const {data:admin}=await db.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle();$('adminNav').classList.toggle('hidden',!admin);showView('home');refreshNotificationCount()}
+async function boot(user){currentUser=user;const {data:profile,error}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();if(error)throw error;if(!profile)throw new Error('Your profile is still being prepared. Please log out and try again in a moment.');myProfile=profile;await loadCircleUpHoliday();startPresence();$('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');renderCircleUpAmbientEasterEggs(circleUpActiveHoliday);$('miniName').textContent=profile.display_name;$('miniHandle').textContent='@'+profile.username;$('miniAvatar').innerHTML=profile.avatar_url?`<img src="${escapeHTML(profile.avatar_url)}" alt="">`:escapeHTML(initials(profile.display_name));const [{data:admin},{data:staffAssignment}]=await Promise.all([db.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle(),db.from('circleup_staff_assignments').select('id').eq('user_id',user.id).eq('active',true).maybeSingle()]);$('adminNav').classList.toggle('hidden',!admin&&!staffAssignment);$('adminNav').innerHTML=staffAssignment&&!admin?'<span class="nav-icon">⚙</span> Staff Portal':'<span class="nav-icon">⚙</span> Admin';showView('home');refreshNotificationCount()}
 db.auth.getSession().then(({data})=>{if(data.session)boot(data.session.user).catch(e=>{setNotice('authNotice',e.message,true);$('authScreen').classList.remove('hidden')})});
 setInterval(()=>{if(currentUser&&!document.hidden){refreshNotificationCount();if(currentView==='messages'&&currentConversation)loadMessages().catch(()=>{})}},30000);
 db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){currentUser=null;myProfile=null;$('appScreen').classList.add('hidden');$('authScreen').classList.remove('hidden');if(presenceChannel){db.removeChannel(presenceChannel);presenceChannel=null}onlineUserIds.clear()}});
 $('signOutBtn').onclick=async()=>{await db.auth.signOut();};
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)showView(b.dataset.view)});
-function showView(view){currentView=view;document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));const titles={home:'Home feed',stories:'Stories',reels:'Reels & videos',discover:'Discover people',explore:'Explore community',polls:'Community polls',saved:'Saved posts',studio:'Creator Studio',music:'Music',games:'Games Arcade',youtube:'CircleUp Video',messages:'Messages',notifications:'Notifications',vault:'Your Vault',profile:'My profile',publicProfile:'Member profile',admin:'Admin dashboard'};$('viewTitle').textContent=titles[view]||'CircleUp';renderView().catch(e=>{$('viewContent').innerHTML=`<div class="panel notice error">${escapeHTML(e.message||'Could not load this section.')}</div>`}).then(()=>{if(currentUser)loadEasterHunt().catch(e=>console.warn('Easter refresh failed:',e.message||e))})}
+function showView(view){currentView=view;document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));const titles={home:'Home feed',stories:'Stories',reels:'Reels & videos',discover:'Discover people',explore:'Explore community',polls:'Community polls',saved:'Saved posts',studio:'Creator Studio',music:'Music',games:'Games Arcade',youtube:'CircleUp Video',messages:'Messages',notifications:'Notifications',vault:'Your Vault',profile:'My profile',publicProfile:'Member profile',admin:'Staff & Admin'};$('viewTitle').textContent=titles[view]||'CircleUp';renderView().catch(e=>{$('viewContent').innerHTML=`<div class="panel notice error">${escapeHTML(e.message||'Could not load this section.')}</div>`}).then(()=>{if(currentUser)loadEasterHunt().catch(e=>console.warn('Easter refresh failed:',e.message||e))})}
 async function renderView(){if(!currentUser)return;const root=$('viewContent');if(currentView==='home')return renderHome();if(currentView==='stories')return renderStories();if(currentView==='reels')return renderReels();if(currentView==='discover')return renderDiscover();if(currentView==='explore')return renderExplore();if(currentView==='polls')return renderPolls();if(currentView==='saved')return renderSavedPosts();if(currentView==='studio')return renderCreatorStudio();if(currentView==='music')return renderMusic();if(currentView==='games')return renderGames();if(currentView==='youtube')return renderCircleUpVideo();if(currentView==='settings')return renderSafetySettings();if(currentView==='profile')return renderProfile();if(currentView==='publicProfile')return renderPublicProfile();if(currentView==='notifications'){await renderNotifications();await refreshNotificationCount();return;}if(currentView==='vault')return renderVault();if(currentView==='messages')return renderMessages();if(currentView==='admin')return renderAdmin();root.innerHTML=''}
 let circleUpMutedIds = new Set();
 let circleUpBlockedIds = new Set();
@@ -2176,6 +2176,128 @@ function buildAdminCollapsibleMenus(root){
 }
 
 
+
+const CU_STAFF_DEPARTMENTS={
+ operations:{label:'Director of Operations',teams:['moderation','account_enforcement','staff_relations']},
+ community:{label:'Director of Community',teams:['member_support','community_development','content_events']},
+ moderation:{label:'Moderation Team',parent:'operations'},
+ account_enforcement:{label:'Account Enforcement Team',parent:'operations'},
+ staff_relations:{label:'Staff Relations Team',parent:'operations'},
+ member_support:{label:'Member Support Team',parent:'community'},
+ community_development:{label:'Community Development Team',parent:'community'},
+ content_events:{label:'Content & Events Team',parent:'community'}
+};
+const CU_STAFF_POSITIONS={director:'Director',department_leader:'Department Leader',team_member:'Team Member'};
+function staffDepartmentLabel(key){return CU_STAFF_DEPARTMENTS[key]?.label||key}
+async function adminStaffRenderPanel(root,portalOnly=false){
+ const {data:myRole}=await db.from('admin_roles').select('role,permissions').eq('user_id',currentUser.id).maybeSingle();
+ const ownerMode=myRole?.role==='admin'&&myRole?.permissions?.is_owner===true;
+ const [{data:assignments,error:assignError},{data:recommendations,error:recError}]=await Promise.all([
+  db.from('circleup_staff_assignments').select('*').eq('active',true).order('department').order('position'),
+  db.from('circleup_staff_recommendations').select('*').order('created_at',{ascending:false}).limit(100)
+ ]);
+ if(assignError)throw assignError;if(recError)throw recError;
+ const ids=[...new Set([...(assignments||[]).map(x=>x.user_id),...(assignments||[]).map(x=>x.reports_to).filter(Boolean),...(recommendations||[]).map(x=>x.recommended_user_id),...(recommendations||[]).map(x=>x.recommended_by)])];
+ const myAssignment=(assignments||[]).find(a=>a.user_id===currentUser.id);
+ let profiles=[];
+ if(ids.length){const {data,error}=await db.from('profiles').select('id,username,display_name').in('id',ids);if(error)throw error;profiles=data||[]}
+ const profileMap=Object.fromEntries(profiles.map(p=>[p.id,p]));
+ const labelFor=id=>{const p=profileMap[id];return p?`${p.display_name||p.username} (@${p.username})`:'CircleUp member'};
+ let memberOptions=[];
+ if(ownerMode||myAssignment?.position==='director'){const {data,error}=await db.from('profiles').select('id,username,display_name').order('username').limit(500);if(error)throw error;memberOptions=(data||[]).filter(p=>p.username!=='circleupo')}
+ const active=assignments||[];
+ const divisionTeams=myAssignment?.position==='director'?CU_STAFF_DEPARTMENTS[myAssignment.department]?.teams||[]:[];
+ const relevant=ownerMode?active:active.filter(a=>a.user_id===currentUser.id||(myAssignment?.position==='director'&&divisionTeams.includes(a.department))||(myAssignment?.position==='department_leader'&&a.department===myAssignment.department));
+ const grouped={};
+ for(const a of relevant){(grouped[a.department]??=[]).push(a)}
+ const teamHtml=Object.entries(grouped).map(([dept,rows])=>`<section class="panel" style="margin:10px 0"><h3>${escapeHTML(staffDepartmentLabel(dept))}</h3>${rows.map(a=>`<article class="admin-card"><div class="compose-foot"><strong>${escapeHTML(labelFor(a.user_id))}</strong><span class="admin-badge">${escapeHTML(CU_STAFF_POSITIONS[a.position])}</span></div><div class="admin-meta">Reports to: ${a.reports_to?escapeHTML(labelFor(a.reports_to)):'CircleUp Owner'} · Appointed ${new Date(a.appointed_at).toLocaleDateString()}</div>${ownerMode?`<div class="admin-actions"><button class="danger" onclick="adminStaffRemove('${a.user_id}')">Remove staff</button></div>`:''}</article>`).join('')}</section>`).join('')||'<div class="admin-empty">No active staff appointments yet.</div>';
+ const ownerControls=ownerMode?`
+ <section class="panel" style="margin:12px 0"><h3>Appoint or reassign staff</h3><p class="muted">Only the Owner can make appointments, promotions, transfers, and removals. Reassigning a person replaces their previous active appointment.</p>
+ <div class="form-grid"><label>CircleUp member<select id="cuStaffTarget"><option value="">Choose a member</option>${memberOptions.map(p=>`<option value="${p.id}">${escapeHTML(p.display_name||p.username)} (@${escapeHTML(p.username)})</option>`).join('')}</select></label>
+ <label>Department<select id="cuStaffDepartment" onchange="adminStaffRefreshPositionOptions()"><option value="operations">Director of Operations</option><option value="community">Director of Community</option><option value="moderation">Moderation Team</option><option value="account_enforcement">Account Enforcement Team</option><option value="staff_relations">Staff Relations Team</option><option value="member_support">Member Support Team</option><option value="community_development">Community Development Team</option><option value="content_events">Content & Events Team</option></select></label>
+ <label>Position<select id="cuStaffPosition" onchange="adminStaffRefreshParentOptions()"></select></label>
+ <label>Reports to<select id="cuStaffParent"><option value="">Owner (Director roles only)</option></select></label></div>
+ <div class="admin-actions"><button onclick="adminStaffAppoint()">Save appointment</button></div><p id="cuStaffAppointStatus" class="muted tiny" aria-live="polite"></p></section>`:'';
+ const recommendationForm=myAssignment?.position==='director'?`
+ <section class="panel" style="margin:12px 0"><h3>Recommend a staff appointment</h3><p class="muted">Your recommendation goes to the Owner for a decision. It does not appoint anyone or change anyone’s permissions.</p>
+ <div class="form-grid"><label>Member<select id="cuStaffRecTarget"><option value="">Choose a member</option>${memberOptions.length?memberOptions.map(p=>`<option value="${p.id}">${escapeHTML(p.display_name||p.username)} (@${escapeHTML(p.username)})</option>`).join(''):(profiles.filter(p=>p.id!==currentUser.id).map(p=>`<option value="${p.id}">${escapeHTML(p.display_name||p.username)} (@${escapeHTML(p.username)})</option>`).join(''))}</select></label>
+ <label>Department<select id="cuStaffRecDepartment">${divisionTeams.map(d=>`<option value="${d}">${escapeHTML(staffDepartmentLabel(d))}</option>`).join('')}</select></label>
+ <label>Suggested position<select id="cuStaffRecPosition"><option value="department_leader">Department Leader</option><option value="team_member">Team Member</option></select></label></div>
+ <label>Why are you recommending this person?<textarea id="cuStaffRecReason" rows="3" maxlength="1000" placeholder="Describe their experience and why they fit this role."></textarea></label>
+ <div class="admin-actions"><button onclick="adminStaffRecommend()">Send recommendation to Owner</button></div><p id="cuStaffRecStatus" class="muted tiny" aria-live="polite"></p></section>`:'';
+ let enforcementHtml='';
+ if(ownerMode||myAssignment?.department==='account_enforcement'){
+  const {data:suspendedRows,error:suspensionError}=await db.from('profiles').select('id,username,display_name,suspension_reason,suspended_until').eq('account_suspended',true).order('suspended_until',{ascending:true}).limit(200);
+  if(suspensionError)throw suspensionError;
+  const activeSuspensions=(suspendedRows||[]).filter(u=>!u.suspended_until||new Date(u.suspended_until).getTime()>Date.now());
+  enforcementHtml=`<section class="panel" style="margin:12px 0"><h3>Account enforcement monitor</h3><p class="muted">Read-only view of suspended accounts. This team can monitor cases and pass recommendations to the Owner; it cannot issue or remove bans. Email-ban records remain Owner-only.</p>${activeSuspensions.length?activeSuspensions.map(u=>`<article class="admin-card"><strong>${escapeHTML(u.display_name||u.username)} (@${escapeHTML(u.username)})</strong><div class="admin-meta">Suspended ${u.suspended_until?'until '+new Date(u.suspended_until).toLocaleString():'indefinitely'}</div>${u.suspension_reason?`<p>${escapeHTML(u.suspension_reason)}</p>`:''}</article>`).join(''):'<div class="admin-empty">No active suspended accounts.</div>'}</section>`;
+ }
+ const recRows=ownerMode?(recommendations||[]):(recommendations||[]).filter(r=>r.recommended_by===currentUser.id);
+ const recHtml=recRows.map(r=>`<article class="admin-card"><div class="compose-foot"><strong>${escapeHTML(labelFor(r.recommended_user_id))}</strong><span class="admin-badge">${escapeHTML(r.status.toUpperCase())}</span></div><div class="admin-meta">${escapeHTML(staffDepartmentLabel(r.recommended_department))} · ${escapeHTML(CU_STAFF_POSITIONS[r.recommended_position])} · Recommended by ${escapeHTML(labelFor(r.recommended_by))}</div><p style="white-space:pre-wrap">${escapeHTML(r.reason)}</p>${r.review_note?`<p class="muted tiny">Owner note: ${escapeHTML(r.review_note)}</p>`:''}${ownerMode&&r.status==='pending'?`<div class="admin-actions"><button onclick="adminStaffReview('${r.id}','approved')">Approve recommendation</button><button class="danger" onclick="adminStaffReview('${r.id}','declined')">Decline</button></div><p class="muted tiny">Approval records the recommendation only. Make the actual appointment above.</p>`:''}</article>`).join('')||'<div class="admin-empty">No staff recommendations yet.</div>';
+ const portal=`<details class="admin-menu" id="cuStaffManagementMenu" open><summary><span>Staff &amp; departments<span class="menu-hint">Appointments, reporting lines, and Director recommendations</span></span></summary><div class="admin-menu-body">
+ <section class="panel"><h2>CircleUp staff structure</h2><p class="muted">Owner → Directors → Department Leaders → Team Members.</p>
+ <div class="admin-card"><strong>CircleUp Owner</strong><p class="muted tiny">Final authority over every appointment, promotion, transfer, and removal.</p></div>
+ <div class="admin-card"><strong>Director of Operations</strong><p class="muted tiny">Oversees Moderation, Account Enforcement, and Staff Relations.</p></div>
+ <div class="admin-card"><strong>Director of Community</strong><p class="muted tiny">Oversees Member Support, Community Development, and Content &amp; Events.</p></div>
+ <h3>Department responsibilities</h3><ul class="muted"><li><strong>Moderation:</strong> Reviews reports and removes posts or comments that break CircleUp rules.</li><li><strong>Account Enforcement:</strong> Monitors bans and suspensions, tracks repeat issues, and prepares recommendations for the Owner.</li><li><strong>Staff Relations:</strong> Monitors staff conduct and activity and passes staff concerns to the Directors and Owner.</li><li><strong>Member Support:</strong> Helps members with account issues, questions, and complaints.</li><li><strong>Community Development:</strong> Collects suggestions and helps improve community activities.</li><li><strong>Content &amp; Events:</strong> Prepares announcements and helps run seasonal events and the Winter Shop.</li></ul>
+ ${active.some(a=>a.user_id===currentUser.id&&a.department==='moderation')?'<div class="admin-actions"><button onclick="renderModeratorPanel()">Open moderation workspace</button></div>':''}
+ ${ownerControls}${recommendationForm}${enforcementHtml}<h3>Current appointments</h3>${teamHtml}<h3>Staff recommendations ${ownerMode?'(Owner review)':''}</h3>${recHtml}</section></div></details>`;
+ if(portalOnly){root.innerHTML=portal;const dept=$('cuStaffRecDepartment');if(dept)dept.value=divisionTeams[0]||''}
+ else root.insertAdjacentHTML('afterbegin',portal);
+ if(ownerMode){adminStaffRefreshPositionOptions()}
+}
+async function renderStaffPortal(){
+ const root=$('viewContent');
+ root.innerHTML='<section class="panel empty">Loading staff portal…</section>';
+ const {data:mine,error}=await db.from('circleup_staff_assignments').select('id').eq('user_id',currentUser.id).eq('active',true).maybeSingle();
+ if(error)throw error;
+ if(!mine){root.innerHTML='<section class="panel empty"><strong>Staff access required</strong><p>You do not have an active CircleUp staff appointment.</p></section>';return}
+ await adminStaffRenderPanel(root,true);
+}
+function adminStaffRefreshPositionOptions(){
+ const dept=$('cuStaffDepartment'),pos=$('cuStaffPosition');if(!dept||!pos)return;
+ const isDirector=['operations','community'].includes(dept.value);
+ pos.innerHTML=isDirector?'<option value="director">Director</option>':'<option value="department_leader">Department Leader</option><option value="team_member">Team Member</option>';
+ adminStaffRefreshParentOptions();
+}
+async function adminStaffRefreshParentOptions(){
+ const dept=$('cuStaffDepartment')?.value,pos=$('cuStaffPosition')?.value,parent=$('cuStaffParent');if(!dept||!pos||!parent)return;
+ const {data,error}=await db.from('circleup_staff_assignments').select('user_id,department,position').eq('active',true);
+ if(error){parent.innerHTML='<option value="">Could not load reporting lines</option>';return}
+ let rows=[];
+ if(pos==='department_leader')rows=(data||[]).filter(a=>a.position==='director'&&((a.department==='operations'&&['moderation','account_enforcement','staff_relations'].includes(dept))||(a.department==='community'&&['member_support','community_development','content_events'].includes(dept))));
+ else if(pos==='team_member')rows=(data||[]).filter(a=>a.position==='department_leader'&&a.department===dept);
+ const ids=rows.map(a=>a.user_id);let names={};
+ if(ids.length){const {data:people}=await db.from('profiles').select('id,username,display_name').in('id',ids);names=Object.fromEntries((people||[]).map(p=>[p.id,`${p.display_name||p.username} (@${p.username})`]))}
+ parent.innerHTML=pos==='director'?'<option value="">Reports directly to Owner</option>':'<option value="">Choose reporting person</option>'+rows.map(a=>`<option value="${a.user_id}">${escapeHTML(names[a.user_id]||staffDepartmentLabel(a.department))} · ${escapeHTML(a.position==='director'?'Director':'Department Leader')}</option>`).join('');
+}
+async function adminStaffAppoint(){
+ const user=$('cuStaffTarget')?.value,department=$('cuStaffDepartment')?.value,position=$('cuStaffPosition')?.value,reports=$('cuStaffParent')?.value||null,status=$('cuStaffAppointStatus');
+ if(!user){status.textContent='Choose a member first.';return}
+ status.textContent='Saving appointment…';
+ const {data,error}=await db.rpc('circleup_staff_appoint',{p_user_id:user,p_department:department,p_position:position,p_reports_to:reports});
+ if(error){status.textContent=error.message;return}
+ status.textContent='Appointment saved.';await renderAdmin();
+}
+async function adminStaffRemove(user){
+ const note=prompt('Optional reason for removing this staff appointment:');if(note===null)return;
+ if(!confirm('Remove this person from their active CircleUp staff role?'))return;
+ const {error}=await db.rpc('circleup_staff_remove',{p_user_id:user,p_note:note||null});
+ if(error){alert(error.message);return}await renderAdmin();
+}
+async function adminStaffRecommend(){
+ const user=$('cuStaffRecTarget')?.value,department=$('cuStaffRecDepartment')?.value,position=$('cuStaffRecPosition')?.value,reason=$('cuStaffRecReason')?.value?.trim()||'',status=$('cuStaffRecStatus');
+ if(!user){status.textContent='Choose a member.';return}if(reason.length<5){status.textContent='Add a little more detail about the recommendation.';return}
+ status.textContent='Sending recommendation…';
+ const {error}=await db.rpc('circleup_staff_recommend',{p_user_id:user,p_department:department,p_position:position,p_reason:reason});
+ if(error){status.textContent=error.message;return}status.textContent='Recommendation sent to the Owner.';await renderStaffPortal();
+}
+async function adminStaffReview(id,decision){
+ const note=prompt('Optional note for this decision:');if(note===null)return;
+ const {error}=await db.rpc('circleup_staff_review_recommendation',{p_recommendation_id:id,p_decision:decision,p_note:note||null});
+ if(error){alert(error.message);return}await renderAdmin();
+}
+
 async function adminLoadSnowflakeBalance(){
  const target=$('adminSnowflakeTarget')?.value,box=$('adminSnowflakeBalance');
  if(!box)return;
@@ -2269,7 +2391,7 @@ function buildAdminTabs(root){
   const txt=(el.innerText||el.textContent||'').toLowerCase();
   if(el.classList.contains('admin-hero')||el.classList.contains('admin-stats')||el.classList.contains('admin-tools'))return 'overview';
   if(el.classList.contains('holiday-admin-card')||txt.includes('analytics & community activity')||txt.includes('appeals & verification')||txt.includes('security alerts')||txt.includes('account appeals')||txt.includes('verification requests'))return 'seasonal';
-  if(txt.includes('members & access')||txt.includes('member accounts')||txt.includes('moderator appointments')||txt.includes('email bans'))return 'members';
+  if(txt.includes('members & access')||txt.includes('member accounts')||txt.includes('moderator appointments')||txt.includes('email bans')||txt.includes('staff & departments'))return 'members';
   if(txt.includes('content moderation')||txt.includes('blocked-word review queue')||txt.includes('reports queue')||txt.includes('post moderation')||txt.includes('comment moderation')||txt.includes('stories moderation')||txt.includes('polls and voting'))return 'moderation';
   if(el.id==='adminSnowflakeTools'||txt.includes('seasonal badge & title control')||txt.includes('custom earnable titles')||txt.includes('admin-exclusive badges')||txt.includes('admin-exclusive titles'))return 'rewards';
   if(txt.includes('security & system controls')||txt.includes('emergency lockdown')||txt.includes('account risk flags')||txt.includes('recently deleted posts')||txt.includes('admin activity & ban history')||txt.includes('private message archive')||txt.includes('security alerts'))return 'security';
@@ -2289,7 +2411,7 @@ async function renderAdmin(){
  const {data:role,error:roleError}=await db.from('admin_roles').select('role').eq('user_id',currentUser.id).maybeSingle();
  if(roleError)throw roleError;
  if(role?.role==='moderator'){await renderModeratorPanel();return}
- if(role?.role!=='admin'){root.innerHTML='<section class="panel empty"><div class="symbol">⚙</div><strong>Admin access required</strong><p>This control center is only available to approved CircleUp staff.</p></section>';return}
+ if(role?.role!=='admin'){await renderStaffPortal();return}
  const [usersRes,postsRes,commentsRes,reportsRes,storiesRes,pollsRes,votesRes]=await Promise.all([
   db.from('profiles').select('id,username,display_name,bio,avatar_url,created_at,account_suspended,suspension_reason,suspended_until').order('created_at',{ascending:false}).limit(200),
   db.from('posts').select('id,author_id,body,image_url,media_type,created_at,profiles!posts_author_id_fkey(username,display_name)').order('created_at',{ascending:false}).limit(100),
@@ -2353,6 +2475,7 @@ async function renderAdmin(){
  root.insertAdjacentHTML('afterbegin',renderHolidayAdminControl());
  root.insertAdjacentHTML('afterbegin',`<details class="admin-menu"><summary>Analytics &amp; community activity</summary><div class="admin-menu-body"><section class="panel"><div id="adminAnalytics" class="admin-empty">Loading daily analytics…</div></section></div></details><details class="admin-menu"><summary>Appeals &amp; verification</summary><div class="admin-menu-body"><section class="panel"><h3>Account appeals</h3><div id="adminAppeals">Loading appeals…</div></section><section class="panel"><h3>Verification requests</h3><div id="adminVerificationRequests">Loading requests…</div></section></div></details><details class="admin-menu"><summary>Security alerts</summary><div class="admin-menu-body"><section class="panel"><div id="adminSecurityAlerts">Loading alerts…</div></section></div></details>`);
  buildAdminCollapsibleMenus(root);
+ await adminStaffRenderPanel(root,false);
  $('adminSearch').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.admin-filter-item').forEach(card=>card.classList.toggle('hidden',!card.dataset.search.includes(q))) });
  await renderModerationQueue();
  await adminLoadBannedEmails();
@@ -2657,7 +2780,11 @@ async function adminDeleteAccount(userId){
  alert(data?.message||'Account deleted.');
  await renderAdmin();
 }
-async function adminLoadOfficialInbox(){
+function officialInboxDismissKey(){return 'cuOfficialInboxDismissed:'+String(currentUser?.id||'admin')}
+function officialInboxDismissed(){try{return JSON.parse(localStorage.getItem(officialInboxDismissKey())||'{}')||{}}catch(_){return {}}}
+function officialInboxSetDismissed(personId,lastIncomingAt){const state=officialInboxDismissed();state[personId]=lastIncomingAt||new Date().toISOString();localStorage.setItem(officialInboxDismissKey(),JSON.stringify(state));}
+function officialInboxClearDismissed(personId){const state=officialInboxDismissed();delete state[personId];localStorage.setItem(officialInboxDismissKey(),JSON.stringify(state));}
+async function adminLoadOfficialInbox(showDismissed=false){
  const host=$('officialInboxThreads');if(!host)return;
  host.innerHTML='<div class="muted tiny">Loading official inbox…</div>';
  const {data:official,error:profileError}=await db.from('profiles').select('id').eq('username','circleupo').maybeSingle();
@@ -2667,28 +2794,34 @@ async function adminLoadOfficialInbox(){
  if(memberError){host.innerHTML=`<div class="notice error">Could not load official conversations: ${escapeHTML(memberError.message)}</div>`;return}
  const ids=[...new Set((members||[]).map(x=>x.conversation_id))];
  if(!ids.length){host.innerHTML='<div class="muted tiny">No one has messaged CircleUp Administration yet.</div>';return}
- const [{data:convs,error:convError},{data:messages,error:messageError}]=await Promise.all([
+ const [{data:convs,error:convError},{data:messages,error:messageError},{data:participants,error:participantsError}]=await Promise.all([
   db.from('conversations').select('id,created_at').in('id',ids).eq('is_group',false).order('created_at',{ascending:false}),
-  db.from('messages').select('conversation_id,sender_id,body,created_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(250)
+  db.from('messages').select('id,conversation_id,sender_id,body,created_at').in('conversation_id',ids).order('created_at',{ascending:false}).limit(1000),
+  db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',ids).neq('user_id',official.id)
  ]);
- if(convError||messageError){host.innerHTML=`<div class="notice error">Could not load inbox: ${escapeHTML((convError||messageError).message)}</div>`;return}
- const latest=new Map();for(const m of messages||[])if(!latest.has(m.conversation_id))latest.set(m.conversation_id,m);
- const {data:participants,error:participantsError}=await db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',ids).neq('user_id',official.id);
- if(participantsError){host.innerHTML=`<div class="notice error">Could not load message senders: ${escapeHTML(participantsError.message)}</div>`;return}
+ if(convError||messageError||participantsError){host.innerHTML=`<div class="notice error">Could not load inbox: ${escapeHTML((convError||messageError||participantsError).message)}</div>`;return}
  const memberIds=[...new Set((participants||[]).map(x=>x.user_id))];let memberMap=new Map();
  if(memberIds.length){const {data:profiles,error:profilesError}=await db.from('profiles').select('id,display_name,username').in('id',memberIds);if(profilesError){host.innerHTML=`<div class="notice error">Could not load member names: ${escapeHTML(profilesError.message)}</div>`;return}memberMap=new Map((profiles||[]).map(p=>[p.id,p]))}
- const memberByConversation=new Map((participants||[]).map(x=>[x.conversation_id,memberMap.get(x.user_id)]));
- const ordered=[...(convs||[])].sort((a,b)=>new Date(latest.get(b.id)?.created_at||b.created_at)-new Date(latest.get(a.id)?.created_at||a.created_at));
- host.innerHTML=ordered.map(c=>{const m=latest.get(c.id),person=memberByConversation.get(c.id);return `<article class="admin-card" style="margin:8px 0"><div class="compose-foot"><strong>${escapeHTML(person?.display_name||'CircleUp member')} <span class="muted">@${escapeHTML(person?.username||'member')}</span></strong><span class="muted tiny">${m?timeAgo(m.created_at):'No messages'}</span></div><p class="admin-meta" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(m?.body||'No messages yet')}</p><button class="small" onclick="adminOpenOfficialThread('${c.id}')">Open and reply</button></article>`}).join('')||'<div class="muted tiny">No official conversations yet.</div>';
+ const personByConversation=new Map((participants||[]).map(x=>[x.conversation_id,x.user_id]));
+ const convById=new Map((convs||[]).map(c=>[c.id,c]));
+ const grouped=new Map();
+ for(const c of convs||[]){const personId=personByConversation.get(c.id);if(!personId)continue;let g=grouped.get(personId);if(!g){g={personId,conversationIds:[],messages:[]};grouped.set(personId,g)}g.conversationIds.push(c.id)}
+ for(const m of messages||[]){const personId=personByConversation.get(m.conversation_id);const g=grouped.get(personId);if(g)g.messages.push(m)}
+ const dismissed=officialInboxDismissed();
+ const rows=[...grouped.values()].map(g=>{g.messages.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));g.latest=g.messages[g.messages.length-1];g.latestIncoming=[...g.messages].reverse().find(m=>m.sender_id!==official.id);g.latestIncomingAt=g.latestIncoming?.created_at||g.latest?.created_at||'';g.person=memberMap.get(g.personId);g.primaryConversation=(g.conversationIds||[]).sort((a,b)=>new Date(convById.get(b)?.created_at||0)-new Date(convById.get(a)?.created_at||0))[0];g.isDismissed=!!dismissed[g.personId]&&(!g.latestIncomingAt||new Date(g.latestIncomingAt)<=new Date(dismissed[g.personId]));return g}).sort((a,b)=>new Date(b.latest?.created_at||0)-new Date(a.latest?.created_at||0));
+ const visible=rows.filter(g=>showDismissed||!g.isDismissed);
+ host.innerHTML=`<div class="admin-actions" style="margin-bottom:10px"><button class="secondary small" onclick="adminLoadOfficialInbox(false)">Active inbox (${rows.filter(g=>!g.isDismissed).length})</button><button class="secondary small" onclick="adminLoadOfficialInbox(true)">Show dismissed (${rows.filter(g=>g.isDismissed).length})</button></div>${visible.map(g=>{const person=g.person;const idsJSON=JSON.stringify(g.conversationIds);return `<article class="admin-card" style="margin:8px 0"><div class="compose-foot"><strong>${escapeHTML(person?.display_name||'CircleUp member')} <span class="muted">@${escapeHTML(person?.username||'member')}</span></strong><span class="muted tiny">${g.latest?timeAgo(g.latest.created_at):'No messages'}</span></div><p class="admin-meta" style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(g.latest?.body||'No messages yet')}</p><div class="admin-meta">${g.messages.length} message${g.messages.length===1?'':'s'} · ${g.conversationIds.length} conversation${g.conversationIds.length===1?'':'s'}${g.isDismissed?' · Dismissed':''}</div><div class="admin-actions"><button class="small" onclick='adminOpenOfficialThread(${JSON.stringify(g.primaryConversation)},${JSON.stringify(g.conversationIds)})'>Open conversation</button>${g.isDismissed?`<button class="secondary small" onclick="officialInboxClearDismissed('${g.personId}');adminLoadOfficialInbox(true)">Restore</button>`:`<button class="secondary small" onclick="officialInboxSetDismissed('${g.personId}','${escapeHTML(g.latestIncomingAt)}');adminLoadOfficialInbox(false)">Dismiss</button>`}</div></article>`}).join('')||`<div class="muted tiny">${showDismissed?'No dismissed conversations.':'No active messages. New messages from members will appear here.'}</div>`}`;
 }
-async function adminOpenOfficialThread(conversationId){
+async function adminOpenOfficialThread(conversationId,conversationIds=[]){
  const host=$('officialInboxThread');if(!host)return;host.innerHTML='<div class="muted tiny">Loading conversation…</div>';
- const {data:messages,error}=await db.from('messages').select('id,sender_id,body,created_at').eq('conversation_id',conversationId).order('created_at',{ascending:true}).limit(100);
+ const ids=[...new Set([conversationId,...(Array.isArray(conversationIds)?conversationIds:[])].filter(Boolean))];
+ const {data:messages,error}=await db.from('messages').select('id,conversation_id,sender_id,body,created_at').in('conversation_id',ids).order('created_at',{ascending:true}).limit(1000);
  if(error){host.innerHTML=`<div class="notice error">Could not open conversation: ${escapeHTML(error.message)}</div>`;return}
  const senderIds=[...new Set((messages||[]).map(m=>m.sender_id))];let byId=new Map();
  if(senderIds.length){const {data:profiles,error:profileError}=await db.from('profiles').select('id,display_name,username').in('id',senderIds);if(profileError){host.innerHTML=`<div class="notice error">Could not load sender names: ${escapeHTML(profileError.message)}</div>`;return}byId=new Map((profiles||[]).map(p=>[p.id,p]))}
- host.innerHTML=`<section class="admin-card"><div class="compose-foot"><strong>Official conversation</strong><button type="button" class="secondary small" onclick="$('officialInboxThread').innerHTML=''">Close</button></div><div style="max-height:360px;overflow:auto;display:grid;gap:8px;margin:12px 0">${(messages||[]).map(m=>{const official=m.sender_id!==currentUser.id&&byId.get(m.sender_id)?.username==='circleupo';const who=official?'CircleUp Administration':(byId.get(m.sender_id)?.display_name||'Member');return `<div class="bubble ${official?'mine':''}" style="max-width:100%;justify-self:${official?'end':'start'}"><strong class="tiny">${escapeHTML(who)}</strong><div style="white-space:pre-wrap">${escapeHTML(m.body)}</div><div class="muted tiny">${escapeHTML(new Date(m.created_at).toLocaleString())}</div></div>`}).join('')||'<div class="muted tiny">No messages yet.</div>'}</div><form id="officialInboxReplyForm"><textarea id="officialInboxReplyBody" maxlength="4000" required placeholder="Reply as CircleUp Administration…"></textarea><div class="admin-actions"><button id="officialInboxReplyButton">Send as CircleUp Administration</button></div><div id="officialInboxReplyNotice" class="admin-meta" role="status"></div></form></section>`;
- $('officialInboxReplyForm').onsubmit=async e=>{e.preventDefault();const body=$('officialInboxReplyBody').value.trim(),button=$('officialInboxReplyButton'),notice=$('officialInboxReplyNotice');if(!body)return;button.disabled=true;button.textContent='Sending…';try{await submitModeratedContent({action:'reply-official-message',conversation_id:conversationId,body});$('officialInboxReplyBody').value='';notice.textContent='Sent as CircleUp Administration.';await adminOpenOfficialThread(conversationId);await adminLoadOfficialInbox()}catch(err){notice.textContent=err.message||'Could not send reply.'}finally{const b=$('officialInboxReplyButton');if(b){b.disabled=false;b.textContent='Send as CircleUp Administration'}}};
+ const ordered=[...(messages||[])].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+ host.innerHTML=`<section class="admin-card"><div class="compose-foot"><strong>Conversation with ${escapeHTML((byId.get(ordered.find(m=>m.sender_id!==currentUser.id)?.sender_id)||{}).display_name||'CircleUp member')}</strong><button type="button" class="secondary small" onclick="$('officialInboxThread').innerHTML=''">Close</button></div><div class="admin-meta">Showing the combined message history for this member.</div><div style="max-height:420px;overflow:auto;display:grid;gap:8px;margin:12px 0">${ordered.map(m=>{const official=byId.get(m.sender_id)?.username==='circleupo';const who=official?'CircleUp Administration':(byId.get(m.sender_id)?.display_name||'Member');return `<div class="bubble ${official?'mine':''}" style="max-width:100%;justify-self:${official?'end':'start'}"><strong class="tiny">${escapeHTML(who)}</strong><div style="white-space:pre-wrap">${escapeHTML(m.body||'')}</div><div class="muted tiny">${escapeHTML(new Date(m.created_at).toLocaleString())}</div></div>`}).join('')||'<div class="muted tiny">No messages yet.</div>'}</div><form id="officialInboxReplyForm"><textarea id="officialInboxReplyBody" maxlength="4000" required placeholder="Reply as CircleUp Administration…"></textarea><div class="admin-actions"><button id="officialInboxReplyButton">Send as CircleUp Administration</button></div><div id="officialInboxReplyNotice" class="admin-meta" role="status"></div></form></section>`;
+ $('officialInboxReplyForm').onsubmit=async e=>{e.preventDefault();const body=$('officialInboxReplyBody').value.trim(),button=$('officialInboxReplyButton'),notice=$('officialInboxReplyNotice');if(!body)return;button.disabled=true;button.textContent='Sending…';try{await submitModeratedContent({action:'reply-official-message',conversation_id:conversationId,body});$('officialInboxReplyBody').value='';notice.textContent='Sent as CircleUp Administration.';await adminOpenOfficialThread(conversationId,ids);await adminLoadOfficialInbox()}catch(err){notice.textContent=err.message||'Could not send reply.'}finally{const b=$('officialInboxReplyButton');if(b){b.disabled=false;b.textContent='Send as CircleUp Administration'}}};
 }
 async function adminPublishOfficialPost(){
  const textarea=$('officialPostBody'),button=$('officialPostSubmit'),status=$('officialPostNotice');
