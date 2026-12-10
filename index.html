@@ -1480,7 +1480,56 @@ async function markRead(id){const ids=String(id||'').split(',').filter(Boolean);
 async function markAllNotificationsRead(){const {error}=await db.from('notifications').update({is_read:true}).eq('user_id',currentUser.id).eq('is_read',false);if(error){alert('Could not mark notifications as read: '+error.message);return}await renderNotifications();await refreshNotificationCount()}
 async function dismissNotification(id){const ids=String(id||'').split(',').filter(Boolean);if(!ids.length)return;const {error}=await db.from('notifications').delete().eq('user_id',currentUser.id).in('id',ids);if(error){alert('Could not dismiss notification: '+error.message);return}await renderNotifications();await refreshNotificationCount()}
 async function clearReadNotifications(){if(!confirm('Clear all read notifications? Unread notifications will stay.'))return;const {error}=await db.from('notifications').delete().eq('user_id',currentUser.id).eq('is_read',true);if(error){alert('Could not clear read notifications: '+error.message);return}await renderNotifications();await refreshNotificationCount()}
-async function renderMessages(){const root=$('viewContent');root.innerHTML=`<section class="panel"><div class="compose-foot"><div><h2 style="margin:0">Your messages</h2><span class="muted tiny">Private conversations</span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="newGroupConversation()">＋ Group</button><button class="secondary" onclick="startOfficialConversation()">Message CircleUp</button><button onclick="newConversation()">＋ New chat</button></div></div><p class="muted tiny" style="margin:12px 0 0">A blocked-word filter checks message text before sending. Blocked messages are not delivered and may be retained in a staff-only review queue. Authorized administrators may also review stored chat messages for safety and accountability. Do not send passwords or highly sensitive information.</p></section><section class="panel" id="messageRequestsPanel"><div class="compose-foot"><h3 style="margin:0">Message requests</h3><span class="muted tiny">Review new chats before accepting</span></div><div id="messageRequestsList" class="muted tiny">Loading requests…</div></section><section class="panel message-layout"><div class="conversation-list" id="conversationList">Loading…</div><div class="chat-window"><div id="chatTitle" class="muted">Choose a conversation</div><div id="typingIndicator" class="typing-indicator" aria-live="polite"></div><div id="chatMessages" class="chat-messages"><div class="empty">Your conversations will appear here.</div></div><form id="chatForm" class="chat-send"><input id="chatInput" maxlength="4000" placeholder="Write a message…" disabled><label class="secondary small chat-attach-label" for="chatAttachment">＋ Media</label><input id="chatAttachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><button id="chatSend" disabled>Send</button></form></div></section>`;await loadCircleUpMessageRequests();const {data:members,error}=await db.from('conversation_members').select('conversation_id').eq('user_id',currentUser.id);if(error)throw error;const ids=[...new Set((members||[]).map(m=>m.conversation_id))];if(!ids.length){$('conversationList').innerHTML='<span class="muted tiny">No chats yet.</span>';return}const {data:convs,error:e2}=await db.from('conversations').select('id,title,is_group,created_by,created_at').in('id',ids).order('created_at',{ascending:false});if(e2)throw e2;myConversations=convs||[];conversationNames=new Map();const {data:allMembers,error:allMembersError}=await db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',ids);if(allMembersError)throw allMembersError;const otherIds=[...new Set((allMembers||[]).filter(m=>m.user_id!==currentUser.id).map(m=>m.user_id))];let otherProfiles=[];if(otherIds.length){const {data:profiles,error:profilesError}=await db.from('profiles').select('id,username,display_name,avatar_url').in('id',otherIds);if(profilesError)throw profilesError;otherProfiles=profiles||[]}const profileById=new Map(otherProfiles.map(p=>[p.id,p]));for(const c of myConversations){if(c.is_group){conversationNames.set(c.id,c.title||'Group chat')}else{const member=(allMembers||[]).find(m=>m.conversation_id===c.id&&m.user_id!==currentUser.id);const person=member?profileById.get(member.user_id):null;conversationNames.set(c.id,person?.display_name|| (person?.username?'@'+person.username:'Direct message'))}}$('conversationList').innerHTML=myConversations.map(c=>{const other=!c.is_group?(allMembers||[]).find(m=>m.conversation_id===c.id&&m.user_id!==currentUser.id):null;const online=!!other&&onlineUserIds.has(other.user_id);return `<div class="conversation-item ${currentConversation===c.id?'active':''}" data-presence-user-id="${other?.user_id||''}" style="display:flex;align-items:center;gap:5px" onclick="openConversation('${c.id}')"><div style="min-width:0;flex:1"><strong>${escapeHTML(conversationNames.get(c.id)||c.title||(c.is_group?'Group chat':'Direct message'))}</strong><div class="muted tiny">${c.is_group?'Group':'Private'} <span class="dm-presence">${online?'<span class=\"online-dot\"></span> Online':''}</span></div></div><button class="danger small" style="padding:4px 7px;flex:0 0 auto" title="${c.is_group?'Leave group':'Delete chat from your list'}" onclick="event.stopPropagation();leaveConversation('${c.id}')">×</button></div>`}).join('');if(currentConversation&&ids.includes(currentConversation))await openConversation(currentConversation);else if(myConversations.length)await openConversation(myConversations[0].id);$('chatInput').oninput=()=>{if(typingChannel)typingChannel.send({type:'broadcast',event:'typing',payload:{user_id:currentUser.id,display_name:myProfile.display_name,typing:!!$('chatInput').value.trim()}})};$('chatForm').onsubmit=async e=>{e.preventDefault();const sendBtn=$('chatSend');if(sendBtn.disabled)return;const body=$('chatInput').value.trim(),file=$('chatAttachment')?.files?.[0];if((!body&&!file)||!currentConversation)return;if(warnForLinks(body)&&!confirm('This message contains a link that may be shortened or unusual. Only open links you trust. Send anyway?'))return;sendBtn.disabled=true;sendBtn.textContent='Sending…';let mediaPath=null;try{let media_type=null;if(file){const allowed=['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime'];if(!allowed.includes(file.type))throw new Error('Choose a supported image or video.');if(file.size>50*1024*1024)throw new Error('Chat attachments must be 50 MB or smaller.');media_type=file.type.startsWith('video/')?'video':'image';const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type];mediaPath=`${currentConversation}/${currentUser.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from('circleup-chat-media').upload(mediaPath,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(uploadError)throw uploadError;}await submitModeratedContent({action:'send-message',conversation_id:currentConversation,body,media_path:mediaPath,media_type});$('chatInput').value='';$('chatAttachment').value='';await loadMessages()}catch(err){if(mediaPath){try{await db.storage.from('circleup-chat-media').remove([mediaPath])}catch(_){}}alert(err.message||'Could not send message.');}finally{sendBtn.disabled=false;sendBtn.textContent='Send';}}}
+async function renderMessages(){
+ const root=$('viewContent');
+ root.innerHTML=`<section class="panel"><div class="compose-foot"><div><h2 style="margin:0">Your messages</h2><span class="muted tiny">Private conversations</span></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="secondary" onclick="newGroupConversation()">＋ Group</button><button class="secondary" onclick="startOfficialConversation()">Message CircleUp</button><button onclick="newConversation()">＋ New chat</button></div></div><p class="muted tiny" style="margin:12px 0 0">A blocked-word filter checks message text before sending. Blocked messages are not delivered and may be retained in a staff-only review queue. Authorized administrators may also review stored chat messages for safety and accountability. Do not send passwords or highly sensitive information.</p></section><section class="panel" id="messageRequestsPanel"><div class="compose-foot"><h3 style="margin:0">Message requests</h3><span class="muted tiny">Review new chats before accepting</span></div><div id="messageRequestsList" class="muted tiny">Loading requests…</div></section><section class="panel message-layout"><div class="conversation-list" id="conversationList">Loading…</div><div class="chat-window"><div id="chatTitle" class="muted">Choose a conversation</div><div id="typingIndicator" class="typing-indicator" aria-live="polite"></div><div id="chatMessages" class="chat-messages"><div class="empty">Your conversations will appear here.</div></div><form id="chatForm" class="chat-send"><input id="chatInput" maxlength="4000" placeholder="Write a message…" disabled><label class="secondary small chat-attach-label" for="chatAttachment">＋ Media</label><input id="chatAttachment" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" hidden><button id="chatSend" disabled>Send</button></form><p id="chatSendStatus" class="muted tiny" role="status" aria-live="polite"></p></div></section>`;
+ await loadCircleUpMessageRequests();
+ const {data:members,error}=await db.from('conversation_members').select('conversation_id,user_id').eq('user_id',currentUser.id);
+ if(error)throw error;
+ const ids=[...new Set((members||[]).map(m=>m.conversation_id))];
+ if(!ids.length){$('conversationList').innerHTML='<span class="muted tiny">No chats yet.</span>';return;}
+ const {data:convs,error:convError}=await db.from('conversations').select('id,title,is_group,created_by,created_at').in('id',ids).order('created_at',{ascending:false});
+ if(convError)throw convError;
+ const {data:allMembers,error:memberError}=await db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',ids);
+ if(memberError)throw memberError;
+ const byConversation=new Map();
+ for(const m of (allMembers||[])){if(!byConversation.has(m.conversation_id))byConversation.set(m.conversation_id,[]);byConversation.get(m.conversation_id).push(m.user_id);}
+ // Hide broken one-person direct-chat records instead of opening a private thread with yourself.
+ const valid=(convs||[]).filter(c=>c.is_group||(byConversation.get(c.id)||[]).length===2);
+ const directByPerson=new Map(),groups=[];
+ for(const c of valid){
+  if(c.is_group){groups.push(c);continue;}
+  const otherId=(byConversation.get(c.id)||[]).find(id=>id!==currentUser.id);
+  if(!otherId)continue;
+  if(!directByPerson.has(otherId))directByPerson.set(otherId,c);
+ }
+ myConversations=[...groups,...directByPerson.values()].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));
+ const otherIds=[...new Set(myConversations.filter(c=>!c.is_group).map(c=>(byConversation.get(c.id)||[]).find(id=>id!==currentUser.id)).filter(Boolean))];
+ let otherProfiles=[];
+ if(otherIds.length){const {data:profiles,error:profilesError}=await db.from('profiles').select('id,username,display_name,avatar_url').in('id',otherIds);if(profilesError)throw profilesError;otherProfiles=profiles||[];}
+ const profileById=new Map(otherProfiles.map(p=>[p.id,p]));
+ conversationNames=new Map();
+ for(const c of myConversations){if(c.is_group){conversationNames.set(c.id,c.title||'Group chat');}else{const otherId=(byConversation.get(c.id)||[]).find(id=>id!==currentUser.id),person=profileById.get(otherId);conversationNames.set(c.id,person?.display_name||(person?.username?'@'+person.username:'Direct message'));}}
+ $('conversationList').innerHTML=myConversations.map(c=>{const otherId=!c.is_group?(byConversation.get(c.id)||[]).find(id=>id!==currentUser.id):null;const online=!!otherId&&onlineUserIds.has(otherId);return `<div class="conversation-item ${currentConversation===c.id?'active':''}" data-presence-user-id="${otherId||''}" style="display:flex;align-items:center;gap:5px" onclick="openConversation('${c.id}')"><div style="min-width:0;flex:1"><strong>${escapeHTML(conversationNames.get(c.id)||c.title||(c.is_group?'Group chat':'Direct message'))}</strong><div class="muted tiny">${c.is_group?'Group':'Private'} <span class="dm-presence">${online?'<span class="online-dot"></span> Online':''}</span></div></div><button class="danger small" style="padding:4px 7px;flex:0 0 auto" title="${c.is_group?'Leave group':'Delete chat from your list'}" onclick="event.stopPropagation();leaveConversation('${c.id}')">×</button></div>`;}).join('')||'<span class="muted tiny">No chats yet. Start a new chat to message someone.</span>';
+ if(currentConversation&&!myConversations.some(c=>c.id===currentConversation))currentConversation=null;
+ if(currentConversation)await openConversation(currentConversation);else if(myConversations.length)await openConversation(myConversations[0].id);
+ const input=$('chatInput');if(input)input.oninput=()=>{if(typingChannel)typingChannel.send({type:'broadcast',event:'typing',payload:{user_id:currentUser.id,display_name:myProfile?.display_name||'Member',typing:!!input.value.trim()}})};
+ $('chatForm').onsubmit=async e=>{
+  e.preventDefault();const sendBtn=$('chatSend'),status=$('chatSendStatus');if(!sendBtn||sendBtn.disabled)return;
+  const conversationId=currentConversation,body=$('chatInput').value.trim(),file=$('chatAttachment')?.files?.[0];
+  if((!body&&!file)||!conversationId)return;
+  if(warnForLinks(body)&&!confirm('This message contains a link that may be shortened or unusual. Only open links you trust. Send anyway?'))return;
+  sendBtn.disabled=true;sendBtn.textContent='Sending…';if(status)status.textContent='';let mediaPath=null,messageSaved=false;
+  try{
+   let media_type=null;
+   if(file){const allowed=['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime'];if(!allowed.includes(file.type))throw new Error('Choose a supported image or video.');if(file.size>50*1024*1024)throw new Error('Chat attachments must be 50 MB or smaller.');media_type=file.type.startsWith('video/')?'video':'image';const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type];mediaPath=`${conversationId}/${currentUser.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from('circleup-chat-media').upload(mediaPath,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(uploadError)throw uploadError;}
+   await submitModeratedContent({action:'send-message',conversation_id:conversationId,body,media_path:mediaPath,media_type});messageSaved=true;
+   if(currentConversation===conversationId){$('chatInput').value='';$('chatAttachment').value='';if(status)status.textContent='Message sent.';try{await loadMessages();}catch(refreshError){if(status)status.textContent='Message sent, but the chat could not refresh. Reopen the conversation to reload it.';console.warn('Message saved but chat refresh failed:',refreshError);}}
+  }catch(err){if(mediaPath&&!messageSaved){try{await db.storage.from('circleup-chat-media').remove([mediaPath]);}catch(_){}}if(status)status.textContent=err.message||'Could not send message.';else alert(err.message||'Could not send message.');}
+  finally{if(sendBtn.isConnected){sendBtn.disabled=!currentConversation;sendBtn.textContent='Send';}}
+ };
+}
+
 async function startDirectConversation(person){
  if(person.id===currentUser.id){alert('You cannot start a chat with yourself.');return}
  if(person.username==='circleupo'){
@@ -1495,8 +1544,19 @@ async function startDirectConversation(person){
  if(isBlocked){alert('A chat cannot be started because one of these accounts has blocked the other.');return}
  const {data:existing,error:existingError}=await db.from('conversation_members').select('conversation_id').eq('user_id',currentUser.id);
  if(existingError){alert(existingError.message);return}
- const ids=(existing||[]).map(x=>x.conversation_id);
- if(ids.length){const {data:directs,error:directError}=await db.from('conversations').select('id').in('id',ids).eq('is_group',false);if(directError){alert(directError.message);return}const directIds=(directs||[]).map(x=>x.id);if(directIds.length){const {data:shared,error:sharedError}=await db.from('conversation_members').select('conversation_id').in('conversation_id',directIds).eq('user_id',person.id);if(sharedError){alert(sharedError.message);return}if(shared?.length){currentConversation=shared[0].conversation_id;showView('messages');return}}}
+ const ids=[...new Set((existing||[]).map(x=>x.conversation_id))];
+ if(ids.length){
+  const {data:directs,error:directError}=await db.from('conversations').select('id,created_at').in('id',ids).eq('is_group',false).order('created_at',{ascending:false});
+  if(directError){alert(directError.message);return}
+  const directIds=(directs||[]).map(x=>x.id);
+  if(directIds.length){
+   const {data:allMembers,error:sharedError}=await db.from('conversation_members').select('conversation_id,user_id').in('conversation_id',directIds);
+   if(sharedError){alert(sharedError.message);return}
+   const membersByConversation=new Map();for(const row of (allMembers||[])){if(!membersByConversation.has(row.conversation_id))membersByConversation.set(row.conversation_id,new Set());membersByConversation.get(row.conversation_id).add(row.user_id);}
+   const match=(directs||[]).find(c=>{const ids=membersByConversation.get(c.id);return ids?.size===2&&ids.has(currentUser.id)&&ids.has(person.id)});
+   if(match){currentConversation=match.id;showView('messages');return;}
+  }
+ }
  const initial=prompt('Write a short message request. The person must accept before a private chat opens:');
  if(initial===null)return;const message=initial.trim();if(!message){alert('Write a message before sending the request.');return}if(message.length>1000){alert('Message requests must be 1,000 characters or fewer.');return}
  try{await submitModeratedContent({action:'send-message-request',receiver_id:person.id,body:message});}catch(e){alert('Could not send message request: '+(e.message||e));return}
@@ -1660,16 +1720,20 @@ async function endVideoCall(notifyPeer=true){if(notifyPeer&&typingChannel&&callS
 function toggleCallMic(){if(!callLocalStream)return;const track=callLocalStream.getAudioTracks()[0];if(!track)return;track.enabled=!track.enabled;$('toggleMicBtn').textContent=track.enabled?'Mute microphone':'Unmute microphone'}
 function toggleCallCamera(){if(!callLocalStream)return;const track=callLocalStream.getVideoTracks()[0];if(!track)return;track.enabled=!track.enabled;$('toggleCameraBtn').textContent=track.enabled?'Turn camera off':'Turn camera on'}
 
+let messageLoadSequence=0;
 async function loadMessages(){
  if(!currentConversation)return;
- const {data,error}=await db.from('messages').select('id,sender_id,body,media_path,media_type,created_at').eq('conversation_id',currentConversation).order('created_at',{ascending:true}).limit(100);
+ const conversationId=currentConversation,sequence=++messageLoadSequence;
+ const {data,error}=await db.from('messages').select('id,sender_id,body,media_path,media_type,created_at').eq('conversation_id',conversationId).order('created_at',{ascending:true}).limit(100);
  if(error)throw error;
+ if(sequence!==messageLoadSequence||currentConversation!==conversationId)return;
  const rendered=[];
  for(const m of (data||[])){
   let attachment='';
   if(m.media_path){const {data:signed,error:signedError}=await db.storage.from('circleup-chat-media').createSignedUrl(m.media_path,3600);if(!signedError&&signed?.signedUrl){attachment=m.media_type==='video'?`<video class="chat-media" controls playsinline preload="metadata" src="${escapeHTML(signed.signedUrl)}"></video>`:`<img class="chat-media" loading="lazy" alt="Shared image" src="${escapeHTML(signed.signedUrl)}">`;}else{attachment='<div class="muted tiny">Attachment unavailable or access expired.</div>';}}
   rendered.push(`<div class="bubble ${m.sender_id===currentUser.id?'mine':''}">${m.body?`<div>${escapeHTML(m.body)}</div>`:''}${attachment}<div class="tiny" style="opacity:.7;margin-top:4px;display:flex;align-items:center;gap:8px;justify-content:space-between"><span>${timeAgo(m.created_at)}</span>${m.sender_id===currentUser.id?`<button class="danger small" style="padding:3px 7px;font-size:10px" onclick="deleteChatMessage('${m.id}')">Delete</button>`:''}</div></div>`);
  }
+ if(sequence!==messageLoadSequence||currentConversation!==conversationId)return;
  $('chatMessages').innerHTML=rendered.join('')||'<div class="empty">Say hello to start the conversation.</div>';$('chatMessages').scrollTop=$('chatMessages').scrollHeight;
 }
 
@@ -2633,6 +2697,7 @@ async function adminGiftHalloweenCandy(){
  finally{if(btn){btn.disabled=false;btn.textContent='🎃 Give candy'}}
 }
 
+let activeAdminTab='overview';
 function buildAdminTabs(root){
  if(root.querySelector('.admin-tabbar'))return;
  const tabs=[
@@ -2646,7 +2711,7 @@ function buildAdminTabs(root){
  const nodes=[...root.children];
  const bar=document.createElement('nav');bar.className='admin-tabbar';bar.setAttribute('aria-label','Admin dashboard sections');
  const panes={};
- tabs.forEach((t,i)=>{const pane=document.createElement('section');pane.className='admin-tab-pane'+(i===0?' active':'');pane.dataset.adminPane=t.id;panes[t.id]=pane;const b=document.createElement('button');b.type='button';b.className='admin-tab-button'+(i===0?' active':'');b.textContent=t.label;b.setAttribute('aria-selected',i===0?'true':'false');b.addEventListener('click',()=>{Object.values(panes).forEach(x=>x.classList.remove('active'));bar.querySelectorAll('button').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false')});pane.classList.add('active');b.classList.add('active');b.setAttribute('aria-selected','true')});bar.appendChild(b)});
+ tabs.forEach(t=>{const selected=t.id===activeAdminTab;const pane=document.createElement('section');pane.className='admin-tab-pane'+(selected?' active':'');pane.dataset.adminPane=t.id;panes[t.id]=pane;const b=document.createElement('button');b.type='button';b.className='admin-tab-button'+(selected?' active':'');b.textContent=t.label;b.setAttribute('aria-selected',selected?'true':'false');b.addEventListener('click',()=>{activeAdminTab=t.id;Object.values(panes).forEach(x=>x.classList.remove('active'));bar.querySelectorAll('button').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false')});pane.classList.add('active');b.classList.add('active');b.setAttribute('aria-selected','true')});bar.appendChild(b)});
  const classify=(el)=>{
   const txt=(el.innerText||el.textContent||'').toLowerCase();
   if(el.classList.contains('admin-hero')||el.classList.contains('admin-stats')||el.classList.contains('admin-tools'))return 'overview';
@@ -2661,12 +2726,18 @@ function buildAdminTabs(root){
  };
  // Add the navigation first, then move every existing dashboard section into exactly one tab.
  root.appendChild(bar);
- tabs.forEach((t,i)=>{root.appendChild(panes[t.id]);if(i===0)panes[t.id].classList.add('active')});
+ tabs.forEach(t=>{root.appendChild(panes[t.id]);});
  nodes.forEach(el=>{const key=classify(el);panes[key].appendChild(el)});
  root.dataset.adminTabsReady='true';
 }
 
+let adminRenderPromise=null,adminRenderAgain=false;
 async function renderAdmin(){
+ if(adminRenderPromise){adminRenderAgain=true;return adminRenderPromise;}
+ adminRenderPromise=(async()=>{do{adminRenderAgain=false;await renderAdminImpl();}while(adminRenderAgain&&currentView==='admin')})().finally(()=>{adminRenderPromise=null;});
+ return adminRenderPromise;
+}
+async function renderAdminImpl(){
  const root=$('viewContent');
  const {data:role,error:roleError}=await db.from('admin_roles').select('role').eq('user_id',currentUser.id).maybeSingle();
  if(roleError)throw roleError;
