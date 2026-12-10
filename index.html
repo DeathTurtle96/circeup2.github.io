@@ -2147,7 +2147,7 @@ async function reviewModerationEvent(id,status){
  await renderAdmin();
 }
 
-async function renderModerationDepartmentWorkspace(){
+async function renderModerationDepartmentWorkspace(append=false){
  const root=$('viewContent');
  const [postsRes,commentsRes,reportsRes]=await Promise.all([
   db.from('posts').select('id,author_id,body,image_url,media_type,created_at,profiles!posts_author_id_fkey(username,display_name)').order('created_at',{ascending:false}).limit(100),
@@ -2156,12 +2156,13 @@ async function renderModerationDepartmentWorkspace(){
  ]);
  for(const r of [postsRes,commentsRes,reportsRes])if(r.error)throw r.error;
  const posts=postsRes.data||[],comments=commentsRes.data||[],reports=reportsRes.data||[];
- root.innerHTML=`<section class="panel admin-hero"><div class="admin-eyebrow">CircleUp community safety</div><h2>Moderation Department Workspace</h2><p>Review member reports, remove content that violates CircleUp rules, and document decisions. Account suspensions, email bans, and staff appointments remain Owner-controlled.</p><div class="admin-actions"><button onclick="renderAdmin()">↻ Refresh workspace</button><span class="admin-badge">DEPARTMENT ACCESS</span></div></section>
+ const workspaceHtml=`<section class="panel admin-hero"><div class="admin-eyebrow">CircleUp community safety</div><h2>Moderation Department Workspace</h2><p>Review member reports, remove content that violates CircleUp rules, and document decisions. Account suspensions, email bans, and staff appointments remain Owner-controlled.</p><div class="admin-actions"><button onclick="renderAdmin()">↻ Refresh workspace</button><span class="admin-badge">DEPARTMENT ACCESS</span></div></section>
  <div class="admin-stats"><div class="admin-stat"><div class="stat-label">Open reports</div><div class="stat-value">${reports.filter(r=>r.status==='open').length}</div><div class="stat-mark">Needs review</div></div><div class="admin-stat"><div class="stat-label">Recent posts</div><div class="stat-value">${posts.length}</div><div class="stat-mark">Review only when needed</div></div><div class="admin-stat"><div class="stat-label">Recent comments</div><div class="stat-value">${comments.length}</div><div class="stat-mark">Community safety</div></div></div>
  <div class="admin-tools"><input class="admin-search" id="modSearch" placeholder="Search reports, posts, and comments…"><button class="secondary" onclick="renderAdmin()">Refresh</button></div>
  <div class="admin-section-head"><h3>Reports queue</h3><span>${reports.length} reports</span></div><div id="modReports">${reports.length?reports.map(r=>`<article class="admin-card mod-filter-item" data-search="${escapeHTML(((r.reason||'')+' '+(r.details||'')+' '+(r.status||'')+' '+(r.reporter?.username||'')+' '+(r.reported_user?.username||'')).toLowerCase())}"><div class="compose-foot"><strong>Report · ${escapeHTML(r.status)}</strong><span class="muted tiny">${timeAgo(r.created_at)}</span></div><div class="admin-meta"><strong>Reported by:</strong> ${escapeHTML(r.reporter?.display_name||'Unknown member')} (@${escapeHTML(r.reporter?.username||'unknown')})</div><div class="admin-meta"><strong>Reported account:</strong> ${r.reported_user?`${escapeHTML(r.reported_user.display_name||'Member')} (@${escapeHTML(r.reported_user.username||'unknown')})`:'Not available'}</div><div class="admin-meta"><strong>Content:</strong> ${escapeHTML(r.target_label|| (r.post_id?'Post':r.comment_id?'Comment':r.message_id?'Message':'Account'))} · ${escapeHTML(r.post_id||r.comment_id||r.message_id||r.reported_user_id||'')}</div><p><strong>Reason:</strong> ${escapeHTML(r.reason_category||'Other')}</p><p style="white-space:pre-wrap">${escapeHTML(r.details||r.reason||'No details supplied')}</p><div class="admin-actions"><select id="status-${r.id}" style="max-width:190px"><option ${r.status==='open'?'selected':''}>open</option><option ${r.status==='reviewing'?'selected':''}>reviewing</option><option ${r.status==='resolved'?'selected':''}>resolved</option><option ${r.status==='dismissed'?'selected':''}>dismissed</option></select><button onclick="updateReport('${r.id}')">Save status</button><button class="secondary" onclick="addModerationNote('report','${r.id}')">Private note</button><button class="danger" onclick="adminDeleteReport('${r.id}')">Delete report</button></div></article>`).join(''):'<div class="admin-empty">No reports to review.</div>'}</div>
  <div class="admin-section-head"><h3>Post moderation</h3><span>${posts.length} recent posts</span></div><div id="modPosts">${posts.length?posts.map(p=>`<article class="admin-card mod-filter-item" data-search="${escapeHTML(((p.profiles?.display_name||'')+' '+(p.profiles?.username||'')+' '+(p.body||'')).toLowerCase())}"><div class="admin-card-main"><strong>${escapeHTML(p.profiles?.display_name||'Member')} <span class="muted">@${escapeHTML(p.profiles?.username||'member')}</span></strong><div class="admin-meta">${timeAgo(p.created_at)}</div><p>${escapeHTML(p.body||'Media post')}</p>${p.image_url?`<a href="${escapeHTML(p.image_url)}" target="_blank" rel="noopener">Open attached media</a>`:''}</div><div class="admin-actions"><button class="danger" onclick="adminDeletePost('${p.id}')">Remove post</button></div></article>`).join(''):'<div class="admin-empty">No posts found.</div>'}</div>
  <div class="admin-section-head"><h3>Comment moderation</h3><span>${comments.length} recent comments</span></div><div id="modComments">${comments.length?comments.map(c=>`<article class="admin-card mod-filter-item" data-search="${escapeHTML(((c.profiles?.display_name||'')+' '+(c.profiles?.username||'')+' '+c.body).toLowerCase())}"><div class="admin-card-main"><strong>${escapeHTML(c.profiles?.display_name||'Member')} <span class="muted">@${escapeHTML(c.profiles?.username||'member')}</span></strong><div class="admin-meta">${timeAgo(c.created_at)}</div><p>${escapeHTML(c.body)}</p></div><div class="admin-actions"><button class="danger" onclick="adminDeleteComment('${c.id}')">Remove comment</button></div></article>`).join(''):'<div class="admin-empty">No comments found.</div>'}</div>`;
+ if(append)root.insertAdjacentHTML('beforeend',workspaceHtml);else root.innerHTML=workspaceHtml;
  $('modSearch').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.mod-filter-item').forEach(card=>card.classList.toggle('hidden',!card.dataset.search.includes(q))) });
  await renderModerationQueue();
 }
@@ -2242,7 +2243,7 @@ async function adminStaffRenderPanel(root,portalOnly=false){
  <label>Why are you recommending this person?<textarea id="cuStaffRecReason" rows="3" maxlength="1000" placeholder="Describe their experience and why they fit this role."></textarea></label>
  <div class="admin-actions"><button onclick="adminStaffRecommend()">Send recommendation to Owner</button></div><p id="cuStaffRecStatus" class="muted tiny" aria-live="polite"></p></section>`:'';
  let enforcementHtml='';
- if(ownerMode||myAssignment?.department==='account_enforcement'){
+ if(ownerMode||myAssignment?.department==='account_enforcement'||(myAssignment?.position==='director'&&divisionTeams.includes('account_enforcement'))){
   const {data:enforcementData,error:enforcementError}=await db.functions.invoke('circleup-admin-account',{body:{action:'list-ban-monitor-data'}});
   if(enforcementError||enforcementData?.error)throw new Error(enforcementData?.error||enforcementError.message);
   const activeSuspensions=(enforcementData?.suspensions||[]).filter(u=>!u.suspended_until||new Date(u.suspended_until).getTime()>Date.now());
@@ -2309,7 +2310,9 @@ async function staffUpdateTask(id){
 }
 
 let cuStaffChatTarget = null;
-async function renderStaffMessenger(root,assignment){
+let cuStaffMessengerOwnerMode = false;
+async function renderStaffMessenger(root,assignment,ownerMode=false){
+ cuStaffMessengerOwnerMode=!!ownerMode;
  const {data:directory,error:directoryError}=await db.rpc('circleup_staff_get_directory');
  if(directoryError){root.insertAdjacentHTML('afterbegin',`<section class="panel"><h3>Staff Messages</h3><p class="notice error">Could not load the staff directory: ${escapeHTML(directoryError.message)}</p></section>`);return}
  const people=(directory||[]).filter(p=>p.user_id!==currentUser.id);
@@ -2327,17 +2330,18 @@ async function renderStaffMessenger(root,assignment){
   return `<button type="button" class="staff-messenger-person ${p.user_id===cuStaffChatTarget?'active':''}" onclick="openStaffChat('${p.user_id}')"><strong>${escapeHTML(p.job_title)} — ${escapeHTML(p.display_name)}</strong><span>${latest?escapeHTML(latest.body.slice(0,54))+(latest.body.length>54?'…':''):'Start a private staff chat'}</span></button>`;
  }).join('');
  const threadHtml=selectedMessages.length?selectedMessages.map(m=>`<div class="staff-messenger-bubble ${m.sender_id===currentUser.id?'mine':''}"><span class="staff-sender">${escapeHTML(m.sender_job)} — ${escapeHTML(m.sender_name)}</span>${escapeHTML(m.body)}<div class="muted tiny" style="text-align:right;margin-top:5px">${new Date(m.created_at).toLocaleString()}</div></div>`).join(''):'<div class="empty">No messages yet. Start the conversation with a staff-only message.</div>';
- const panel=`<section class="panel" id="cuStaffMessenger" style="margin:12px 0"><div class="compose-foot"><div><h3 style="margin:0">Staff Messages</h3><span class="muted tiny">Private internal conversations · staff identity only</span></div><button class="secondary small" type="button" onclick="renderStaffPortal()">↻ Refresh</button></div><p class="muted tiny">Your messages appear under your appointed job title and display name. Personal usernames and public profiles are not shown in this inbox.</p><div class="staff-messenger-layout"><div class="staff-messenger-people">${peopleHtml||'<div class="muted tiny">No other active staff members are available yet.</div>'}</div><div class="staff-messenger-chat">${target?`<div style="padding:8px 4px;border-bottom:1px solid var(--line)"><strong>${escapeHTML(target.job_title)} — ${escapeHTML(target.display_name)}</strong><div class="muted tiny">Internal staff conversation</div></div>`:'<div class="muted">Choose an active staff member to begin.</div>'}<div class="staff-messenger-thread" id="cuStaffMessageThread">${threadHtml}</div>${target?`<form class="staff-messenger-compose" onsubmit="sendStaffMessage(event,'${target.user_id}')"><textarea id="cuStaffMessageBody" maxlength="4000" rows="2" placeholder="Write an internal staff message…" required></textarea><button type="submit">Send</button></form>`:''}<p id="cuStaffMessageStatus" class="muted tiny" aria-live="polite"></p></div></div></section>`;
+ const panel=`<section class="panel" id="cuStaffMessenger" style="margin:12px 0"><div class="compose-foot"><div><h3 style="margin:0">Staff Messages</h3><span class="muted tiny">Private internal conversations · staff identity only</span></div><button class="secondary small" type="button" onclick="refreshStaffMessenger()">↻ Refresh</button></div><p class="muted tiny">Your messages appear under your appointed job title and display name. Personal usernames and public profiles are not shown in this inbox.</p><div class="staff-messenger-layout"><div class="staff-messenger-people">${peopleHtml||'<div class="muted tiny">No other active staff members are available yet.</div>'}</div><div class="staff-messenger-chat">${target?`<div style="padding:8px 4px;border-bottom:1px solid var(--line)"><strong>${escapeHTML(target.job_title)} — ${escapeHTML(target.display_name)}</strong><div class="muted tiny">Internal staff conversation</div></div>`:'<div class="muted">Choose an active staff member to begin.</div>'}<div class="staff-messenger-thread" id="cuStaffMessageThread">${threadHtml}</div>${target?`<form class="staff-messenger-compose" onsubmit="sendStaffMessage(event,'${target.user_id}')"><textarea id="cuStaffMessageBody" maxlength="4000" rows="2" placeholder="Write an internal staff message…" required></textarea><button type="submit">Send</button></form>`:''}<p id="cuStaffMessageStatus" class="muted tiny" aria-live="polite"></p></div></div></section>`;
  root.insertAdjacentHTML('afterbegin',panel);
  const thread=document.getElementById('cuStaffMessageThread');if(thread)thread.scrollTop=thread.scrollHeight;
 }
-function openStaffChat(userId){cuStaffChatTarget=userId;renderStaffPortal().catch(e=>alert(e.message||'Could not open staff conversation.'));}
+function refreshStaffMessenger(){if(cuStaffMessengerOwnerMode){renderAdmin().catch(e=>alert(e.message||'Could not refresh Owner dashboard.'));}else{renderStaffPortal().catch(e=>alert(e.message||'Could not refresh staff portal.'));}}
+function openStaffChat(userId){cuStaffChatTarget=userId;refreshStaffMessenger();}
 async function sendStaffMessage(event,receiverId){
  event.preventDefault();const field=document.getElementById('cuStaffMessageBody'),status=document.getElementById('cuStaffMessageStatus');const body=field?.value?.trim()||'';
  if(!body)return;if(status)status.textContent='Sending…';
  const {data,error}=await db.rpc('circleup_staff_send_message',{p_receiver_id:receiverId,p_body:body});
  if(error||!data?.success){if(status)status.textContent=error?.message||'The message could not be sent.';return;}
- cuStaffChatTarget=receiverId;await renderStaffPortal();
+ cuStaffChatTarget=receiverId;await (cuStaffMessengerOwnerMode?renderAdmin():renderStaffPortal());
 }
 
 async function renderStaffPortal(){
@@ -2350,6 +2354,9 @@ async function renderStaffPortal(){
    await adminStaffRenderPanel(root,false);
  }else{
    await adminStaffRenderPanel(root,true);
+   if(assignment.position==='director'&&assignment.department==='operations'){
+     await renderModerationDepartmentWorkspace(true);
+   }
  }
  await renderStaffMessenger(root,assignment);
  await renderStaffTaskBoard(root,assignment);
@@ -2574,6 +2581,7 @@ async function renderAdmin(){
  root.insertAdjacentHTML('afterbegin',`<details class="admin-menu"><summary>Analytics &amp; community activity</summary><div class="admin-menu-body"><section class="panel"><div id="adminAnalytics" class="admin-empty">Loading daily analytics…</div></section></div></details><details class="admin-menu"><summary>Appeals &amp; verification</summary><div class="admin-menu-body"><section class="panel"><h3>Account appeals</h3><div id="adminAppeals">Loading appeals…</div></section><section class="panel"><h3>Verification requests</h3><div id="adminVerificationRequests">Loading requests…</div></section></div></details><details class="admin-menu"><summary>Security alerts</summary><div class="admin-menu-body"><section class="panel"><div id="adminSecurityAlerts">Loading alerts…</div></section></div></details>`);
  buildAdminCollapsibleMenus(root);
  await adminStaffRenderPanel(root,false);
+ await renderStaffMessenger(root,null,true);
  $('adminSearch').addEventListener('input',e=>{const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.admin-filter-item').forEach(card=>card.classList.toggle('hidden',!card.dataset.search.includes(q))) });
  await renderModerationQueue();
  await adminLoadBannedEmails();
