@@ -370,6 +370,27 @@ body[data-holiday]:not([data-holiday="none"]) button:not(.secondary):not(.danger
 .admin-tab-pane{display:none;min-width:0}.admin-tab-pane.active{display:block}.admin-tab-pane>.panel:first-child,.admin-tab-pane>.admin-menu:first-child{margin-top:0}
 @media(max-width:700px){.admin-tabbar{position:static;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.admin-tab-button{white-space:normal;padding:10px 8px}}
 
+/* Owner console refresh: stable sidebar, clear workspace, predictable controls. */
+.cu-admin-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:16px;align-items:start;margin-top:14px;min-width:0}
+.admin-sidebar{position:sticky;top:14px;display:flex;flex-direction:column;gap:7px;padding:12px;border:1px solid #25434d;border-radius:18px;background:linear-gradient(180deg,#10232c,#0b1922);box-shadow:0 16px 36px #0003;min-width:0}
+.admin-sidebar-head{display:flex;align-items:center;gap:10px;padding:9px 8px 16px;margin-bottom:5px;border-bottom:1px solid #29414b}
+.admin-sidebar-head strong,.admin-sidebar-head small{display:block}.admin-sidebar-head strong{font-size:13px}.admin-sidebar-head small{font-size:10px;color:var(--muted);margin-top:3px}
+.admin-sidebar-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,#167b79,#28558a);font-weight:900;color:white;letter-spacing:-1px}
+.admin-sidebar .admin-tab-button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid transparent;background:transparent;color:#a9c2c8;padding:11px 10px;border-radius:11px;font-size:12px;white-space:normal;transition:background .15s,border-color .15s,transform .15s}
+.admin-sidebar .admin-tab-button:hover{background:#18323b;border-color:#31535d;transform:translateX(2px)}
+.admin-sidebar .admin-tab-button.active{background:linear-gradient(100deg,#155d60,#18394d);border-color:#2caeaa;color:#f0ffff;box-shadow:inset 3px 0 #5be0d3}
+.admin-tab-icon{width:20px;text-align:center;font-size:16px;color:#71d6d0}.admin-tab-arrow{margin-left:auto;opacity:.55;font-size:18px}
+.admin-workspace{min-width:0}.admin-workspace-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px;padding:7px 2px 12px;border-bottom:1px solid #243f49}
+.admin-workspace-title{font-size:21px;font-weight:850;letter-spacing:-.5px;margin-top:2px}.admin-workspace-tools{display:flex;align-items:center;gap:10px}.admin-live-dot{font-size:9px;letter-spacing:.8px;color:#8ee8d9;border:1px solid #28635f;background:#10302e;border-radius:20px;padding:6px 9px;font-weight:800}
+.admin-tab-pane{display:none;min-width:0}.admin-tab-pane.active{display:block}.admin-tab-pane>.panel:first-child,.admin-tab-pane>.admin-menu:first-child{margin-top:0}
+.admin-tab-pane>.panel,.admin-tab-pane>.admin-menu{margin-bottom:13px}
+.admin-tab-pane .admin-section-head{margin-top:19px}
+.admin-tab-pane button{max-width:100%}.admin-tab-pane input,.admin-tab-pane select,.admin-tab-pane textarea{max-width:100%}
+.admin-tab-pane .admin-card{overflow-wrap:anywhere}
+@media(max-width:820px){.cu-admin-layout{grid-template-columns:1fr}.admin-sidebar{position:relative;top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.admin-sidebar-head{grid-column:1/-1;padding-bottom:10px}.admin-sidebar .admin-tab-button{justify-content:center;padding:10px 7px;font-size:11px}.admin-tab-icon{width:auto}.admin-tab-arrow{display:none}}
+@media(max-width:520px){.admin-sidebar{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-workspace-top{align-items:flex-start;flex-direction:column}.admin-workspace-tools{width:100%;justify-content:space-between}.admin-workspace-title{font-size:19px}}
+
+
 /* Easter Egg Hunt: only small, angled pieces peek out from the app edges. */
 #circleupEasterEggs{position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden;}
 #circleupEasterEggs .cu-easter-peek{position:fixed;width:18px;height:14px;padding:0;border:0!important;background:transparent!important;box-shadow:none!important;pointer-events:auto;overflow:hidden;border-radius:8px;cursor:pointer;clip-path:none;transition:transform .18s ease,filter .18s ease;filter:drop-shadow(0 2px 3px rgba(0,0,0,.38));}
@@ -639,7 +660,7 @@ async function adminSaveEasterControls(){const status=document.getElementById('c
 
 async function boot(user){currentUser=user;const {data:profile,error}=await db.from('profiles').select('*').eq('id',user.id).maybeSingle();if(error)throw error;if(!profile)throw new Error('Your profile is still being prepared. Please log out and try again in a moment.');myProfile=profile;await loadCircleUpHoliday();startPresence();$('authScreen').classList.add('hidden');$('appScreen').classList.remove('hidden');renderCircleUpAmbientEasterEggs(circleUpActiveHoliday);$('miniName').textContent=profile.display_name;$('miniHandle').textContent='@'+profile.username;$('miniAvatar').innerHTML=profile.avatar_url?`<img src="${escapeHTML(profile.avatar_url)}" alt="">`:escapeHTML(initials(profile.display_name));const [{data:admin},{data:staffAssignment}]=await Promise.all([db.from('admin_roles').select('user_id').eq('user_id',user.id).maybeSingle(),db.from('circleup_staff_assignments').select('id').eq('user_id',user.id).eq('active',true).maybeSingle()]);$('adminNav').classList.toggle('hidden',!admin&&!staffAssignment);$('adminNav').innerHTML=staffAssignment&&!admin?'<span class="nav-icon">⚙</span> Staff Portal':'<span class="nav-icon">⚙</span> Admin';showView('home');refreshNotificationCount()}
 db.auth.getSession().then(({data})=>{if(data.session)boot(data.session.user).catch(e=>{setNotice('authNotice',e.message,true);$('authScreen').classList.remove('hidden')})});
-setInterval(()=>{if(currentUser&&!document.hidden){refreshNotificationCount();if(currentView==='messages'&&currentConversation)loadMessages().catch(()=>{})}},30000);
+setInterval(()=>{if(currentUser&&!document.hidden){refreshNotificationCount();if(currentView==='messages'&&currentConversation)loadMessages().catch(()=>{})}},5000);
 db.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'){currentUser=null;myProfile=null;$('appScreen').classList.add('hidden');$('authScreen').classList.remove('hidden');if(presenceChannel){db.removeChannel(presenceChannel);presenceChannel=null}onlineUserIds.clear()}});
 $('signOutBtn').onclick=async()=>{await db.auth.signOut();};
 $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(b)showView(b.dataset.view)});
@@ -1523,8 +1544,15 @@ async function renderMessages(){
   try{
    let media_type=null;
    if(file){const allowed=['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','video/quicktime'];if(!allowed.includes(file.type))throw new Error('Choose a supported image or video.');if(file.size>50*1024*1024)throw new Error('Chat attachments must be 50 MB or smaller.');media_type=file.type.startsWith('video/')?'video':'image';const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/webm':'webm','video/quicktime':'mov'})[file.type];mediaPath=`${conversationId}/${currentUser.id}/${crypto.randomUUID()}.${ext}`;const {error:uploadError}=await db.storage.from('circleup-chat-media').upload(mediaPath,file,{cacheControl:'3600',upsert:false,contentType:file.type});if(uploadError)throw uploadError;}
-   await submitModeratedContent({action:'send-message',conversation_id:conversationId,body,media_path:mediaPath,media_type});messageSaved=true;
-   if(currentConversation===conversationId){$('chatInput').value='';$('chatAttachment').value='';if(status)status.textContent='Message sent.';try{await loadMessages();}catch(refreshError){if(status)status.textContent='Message sent, but the chat could not refresh. Reopen the conversation to reload it.';console.warn('Message saved but chat refresh failed:',refreshError);}}
+   const sent=await submitModeratedContent({action:'send-message',conversation_id:conversationId,body,media_path:mediaPath,media_type});messageSaved=true;
+   if(currentConversation===conversationId){
+    $('chatInput').value='';$('chatAttachment').value='';
+    const confirmed={id:sent.id||('local-'+crypto.randomUUID()),conversation_id:conversationId,sender_id:currentUser.id,body,media_path:mediaPath,media_type,created_at:new Date().toISOString()};
+    pendingChatMessages.set(confirmed.id,confirmed);
+    const box=$('chatMessages');if(box){const empty=box.querySelector('.empty');if(empty)empty.remove();box.insertAdjacentHTML('beforeend',chatMessageBubbleHTML(confirmed,mediaPath?'<div class="muted tiny">Attachment is loading…</div>':''));box.scrollTop=box.scrollHeight;}
+    if(status)status.textContent='Message sent.';
+    try{await loadMessages();}catch(refreshError){if(status)status.textContent='Message sent. Your message is shown, but older chat history could not refresh.';console.warn('Message saved but chat refresh failed:',refreshError);}
+   }
   }catch(err){if(mediaPath&&!messageSaved){try{await db.storage.from('circleup-chat-media').remove([mediaPath]);}catch(_){}}if(status)status.textContent=err.message||'Could not send message.';else alert(err.message||'Could not send message.');}
   finally{if(sendBtn.isConnected){sendBtn.disabled=!currentConversation;sendBtn.textContent='Send';}}
  };
@@ -1721,20 +1749,38 @@ function toggleCallMic(){if(!callLocalStream)return;const track=callLocalStream.
 function toggleCallCamera(){if(!callLocalStream)return;const track=callLocalStream.getVideoTracks()[0];if(!track)return;track.enabled=!track.enabled;$('toggleCameraBtn').textContent=track.enabled?'Turn camera off':'Turn camera on'}
 
 let messageLoadSequence=0;
+// Keep confirmed sends visible while the read query catches up or briefly fails.
+const pendingChatMessages=new Map();
+function chatMessageBubbleHTML(m,attachment=''){
+ const mine=m.sender_id===currentUser.id;
+ return `<div class="bubble ${mine?'mine':''}" data-message-id="${escapeHTML(m.id||'')}">${m.body?`<div>${escapeHTML(m.body)}</div>`:''}${attachment}<div class="tiny" style="opacity:.7;margin-top:4px;display:flex;align-items:center;gap:8px;justify-content:space-between"><span>${timeAgo(m.created_at)}</span>${mine&&m.id&&!String(m.id).startsWith('local-')?`<button class="danger small" style="padding:3px 7px;font-size:10px" onclick="deleteChatMessage('${m.id}')">Delete</button>`:''}</div></div>`;
+}
 async function loadMessages(){
  if(!currentConversation)return;
  const conversationId=currentConversation,sequence=++messageLoadSequence;
  const {data,error}=await db.from('messages').select('id,sender_id,body,media_path,media_type,created_at').eq('conversation_id',conversationId).order('created_at',{ascending:true}).limit(100);
- if(error)throw error;
- if(sequence!==messageLoadSequence||currentConversation!==conversationId)return;
- const rendered=[];
- for(const m of (data||[])){
-  let attachment='';
-  if(m.media_path){const {data:signed,error:signedError}=await db.storage.from('circleup-chat-media').createSignedUrl(m.media_path,3600);if(!signedError&&signed?.signedUrl){attachment=m.media_type==='video'?`<video class="chat-media" controls playsinline preload="metadata" src="${escapeHTML(signed.signedUrl)}"></video>`:`<img class="chat-media" loading="lazy" alt="Shared image" src="${escapeHTML(signed.signedUrl)}">`;}else{attachment='<div class="muted tiny">Attachment unavailable or access expired.</div>';}}
-  rendered.push(`<div class="bubble ${m.sender_id===currentUser.id?'mine':''}">${m.body?`<div>${escapeHTML(m.body)}</div>`:''}${attachment}<div class="tiny" style="opacity:.7;margin-top:4px;display:flex;align-items:center;gap:8px;justify-content:space-between"><span>${timeAgo(m.created_at)}</span>${m.sender_id===currentUser.id?`<button class="danger small" style="padding:3px 7px;font-size:10px" onclick="deleteChatMessage('${m.id}')">Delete</button>`:''}</div></div>`);
+ if(error){
+  if(sequence===messageLoadSequence&&currentConversation===conversationId){
+   const pending=[...pendingChatMessages.values()].filter(m=>m.conversation_id===conversationId);
+   if(pending.length){$('chatMessages').innerHTML=pending.map(m=>chatMessageBubbleHTML(m,m.media_path?'<div class="muted tiny">Attachment is loading…</div>':'')).join('');$('chatMessages').scrollTop=$('chatMessages').scrollHeight;}
+   const status=$('chatSendStatus');if(status)status.textContent='Messages are saved, but the chat could not load its history. Try refreshing the conversation.';
+  }
+  throw error;
  }
  if(sequence!==messageLoadSequence||currentConversation!==conversationId)return;
- $('chatMessages').innerHTML=rendered.join('')||'<div class="empty">Say hello to start the conversation.</div>';$('chatMessages').scrollTop=$('chatMessages').scrollHeight;
+ const rows=data||[],loadedIds=new Set(rows.map(m=>m.id));
+ for(const id of loadedIds)pendingChatMessages.delete(id);
+ const pending=[...pendingChatMessages.values()].filter(m=>m.conversation_id===conversationId&&!loadedIds.has(m.id));
+ const combined=[...rows,...pending].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).slice(-100);
+ const rendered=await Promise.all(combined.map(async m=>{
+  let attachment='';
+  if(m.media_path){const {data:signed,error:signedError}=await db.storage.from('circleup-chat-media').createSignedUrl(m.media_path,3600);if(!signedError&&signed?.signedUrl){attachment=m.media_type==='video'?`<video class="chat-media" controls playsinline preload="metadata" src="${escapeHTML(signed.signedUrl)}"></video>`:`<img class="chat-media" loading="lazy" alt="Shared image" src="${escapeHTML(signed.signedUrl)}">`;}else{attachment='<div class="muted tiny">Attachment unavailable or access expired.</div>';}}
+  return chatMessageBubbleHTML(m,attachment);
+ }));
+ if(sequence!==messageLoadSequence||currentConversation!==conversationId)return;
+ const box=$('chatMessages');if(!box)return;
+ box.innerHTML=rendered.join('')||'<div class="empty">Say hello to start the conversation.</div>';
+ box.scrollTop=box.scrollHeight;
 }
 
 
@@ -2697,40 +2743,68 @@ async function adminGiftHalloweenCandy(){
  finally{if(btn){btn.disabled=false;btn.textContent='🎃 Give candy'}}
 }
 
-let activeAdminTab='overview';
+const ADMIN_TAB_IDS=['overview','members','moderation','security','rewards','seasonal'];
+const ADMIN_TAB_LABELS={overview:'Overview',members:'Members & Staff',moderation:'Moderation',security:'Security',rewards:'Rewards',seasonal:'Seasonal'};
+let activeAdminTab=(()=>{try{const saved=sessionStorage.getItem('cuOwnerAdminTab');return ADMIN_TAB_IDS.includes(saved)?saved:'overview'}catch(_){return 'overview'}})();
+function adminSectionForNode(el){
+ const id=(el.id||'').toLowerCase();
+ const text=(el.innerText||el.textContent||'').replace(/\s+/g,' ').toLowerCase();
+ const has=(...words)=>words.some(w=>text.includes(w));
+ if(el.classList.contains('admin-hero')||el.classList.contains('admin-stats')||el.classList.contains('admin-tools')||id==='officialpostcomposer'||id==='officialinboxpanel')return 'overview';
+ if(id.includes('holiday')||el.classList.contains('holiday-admin-card')||has('whole-app holiday theme','christmas feature controls','halloween controls','easter controls','seasonal shop','winter shop'))return 'seasonal';
+ if(id.includes('snowflake')||id.includes('achievement')||has('seasonal badge & title control','custom earnable titles','admin-exclusive badges','admin-exclusive titles','snowflake tools','achievement catalog','badge catalog'))return 'rewards';
+ if(id.includes('adminusers')||id.includes('banemail')||id.includes('staff')||id.includes('cu-staff')||has('members & access','member accounts','email bans','staff & departments','staff appointments','staff recommendations','staff messages','department group chats','staff workbench','feature access restrictions'))return 'members';
+ if(id.includes('mod')||id.includes('adminposts')||id.includes('admincomments')||id.includes('adminreports')||id.includes('adminstories')||id.includes('adminpolls')||has('content moderation','blocked-word review queue','reports queue','post moderation','comment moderation','stories moderation','polls and voting','moderation queue'))return 'moderation';
+ if(id.includes('security')||id.includes('lockdown')||id.includes('risk')||id.includes('deleted')||id.includes('activitylog')||id.includes('messagearchive')||has('security & system controls','emergency lockdown','account risk flags','recently deleted posts','admin activity & ban history','private message archive','security alerts','appeals & verification','account appeals','verification requests'))return 'security';
+ if(el.classList.contains('admin-menu')){
+  const summary=el.querySelector(':scope > summary')?.textContent.toLowerCase()||'';
+  if(summary.includes('members'))return 'members';
+  if(summary.includes('moderation'))return 'moderation';
+  if(summary.includes('security')||summary.includes('appeals'))return 'security';
+  if(summary.includes('analytics'))return 'overview';
+ }
+ // Keep unrecognized tools visible in the main landing section rather than
+ // burying them in an unrelated tab.
+ return 'overview';
+}
 function buildAdminTabs(root){
- if(root.querySelector('.admin-tabbar'))return;
- const tabs=[
-  {id:'overview',label:'Overview'},
-  {id:'members',label:'Members & Access'},
-  {id:'moderation',label:'Moderation'},
-  {id:'security',label:'Security'},
-  {id:'rewards',label:'Badges & Rewards'},
-  {id:'seasonal',label:'Seasonal & Insights'}
- ];
- const nodes=[...root.children];
- const bar=document.createElement('nav');bar.className='admin-tabbar';bar.setAttribute('aria-label','Admin dashboard sections');
+ if(root.querySelector('.cu-admin-layout'))return;
+ const original=[...root.children];
+ const shell=document.createElement('div');shell.className='cu-admin-layout';
+ const nav=document.createElement('nav');nav.className='admin-sidebar';nav.setAttribute('aria-label','Owner dashboard navigation');
+ const navHead=document.createElement('div');navHead.className='admin-sidebar-head';navHead.innerHTML='<span class="admin-sidebar-mark">CU</span><div><strong>Owner Console</strong><small>CircleUp administration</small></div>';nav.appendChild(navHead);
  const panes={};
- tabs.forEach(t=>{const selected=t.id===activeAdminTab;const pane=document.createElement('section');pane.className='admin-tab-pane'+(selected?' active':'');pane.dataset.adminPane=t.id;panes[t.id]=pane;const b=document.createElement('button');b.type='button';b.className='admin-tab-button'+(selected?' active':'');b.textContent=t.label;b.setAttribute('aria-selected',selected?'true':'false');b.addEventListener('click',()=>{activeAdminTab=t.id;Object.values(panes).forEach(x=>x.classList.remove('active'));bar.querySelectorAll('button').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false')});pane.classList.add('active');b.classList.add('active');b.setAttribute('aria-selected','true')});bar.appendChild(b)});
- const classify=(el)=>{
-  const txt=(el.innerText||el.textContent||'').toLowerCase();
-  if(el.classList.contains('admin-hero')||el.classList.contains('admin-stats')||el.classList.contains('admin-tools'))return 'overview';
-  if(el.classList.contains('holiday-admin-card')||txt.includes('analytics & community activity')||txt.includes('appeals & verification')||txt.includes('security alerts')||txt.includes('account appeals')||txt.includes('verification requests'))return 'seasonal';
-  if(txt.includes('members & access')||txt.includes('member accounts')||txt.includes('email bans')||txt.includes('staff & departments'))return 'members';
-  if(txt.includes('content moderation')||txt.includes('blocked-word review queue')||txt.includes('reports queue')||txt.includes('post moderation')||txt.includes('comment moderation')||txt.includes('stories moderation')||txt.includes('polls and voting'))return 'moderation';
-  if(el.id==='adminSnowflakeTools'||txt.includes('seasonal badge & title control')||txt.includes('custom earnable titles')||txt.includes('admin-exclusive badges')||txt.includes('admin-exclusive titles'))return 'rewards';
-  if(txt.includes('security & system controls')||txt.includes('emergency lockdown')||txt.includes('account risk flags')||txt.includes('recently deleted posts')||txt.includes('admin activity & ban history')||txt.includes('private message archive')||txt.includes('security alerts'))return 'security';
-  if(el.classList.contains('admin-menu'))return 'security';
-  if(el.classList.contains('panel')&&txt.includes('christmas feature controls'))return 'seasonal';
-  return 'security';
+ ADMIN_TAB_IDS.forEach(id=>{
+  const selected=id===activeAdminTab;
+  const button=document.createElement('button');button.type='button';button.className='admin-tab-button'+(selected?' active':'');button.dataset.adminTab=id;button.setAttribute('aria-current',selected?'page':'false');
+  const icons={overview:'⌂',members:'♙',moderation:'◈',security:'⬡',rewards:'✦',seasonal:'❄'};
+  button.innerHTML=`<span class="admin-tab-icon" aria-hidden="true">${icons[id]}</span><span>${ADMIN_TAB_LABELS[id]}</span><span class="admin-tab-arrow">›</span>`;
+  nav.appendChild(button);
+  const pane=document.createElement('section');pane.className='admin-tab-pane'+(selected?' active':'');pane.dataset.adminPane=id;pane.setAttribute('aria-label',ADMIN_TAB_LABELS[id]);panes[id]=pane;
+ });
+ const content=document.createElement('div');content.className='admin-workspace';
+ const top=document.createElement('div');top.className='admin-workspace-top';top.innerHTML='<div><div class="admin-eyebrow">CIRCLEUP / OWNER ACCESS</div><div class="admin-workspace-title" id="adminWorkspaceTitle">Overview</div></div><div class="admin-workspace-tools"><span class="admin-live-dot">SYSTEM ACCESS</span><button type="button" class="secondary small" id="adminRefreshButton">↻ Refresh</button></div>';
+ content.appendChild(top);
+ ADMIN_TAB_IDS.forEach(id=>content.appendChild(panes[id]));
+ shell.append(nav,content);
+ root.appendChild(shell);
+ original.forEach(node=>panes[adminSectionForNode(node)].appendChild(node));
+ const activate=(id)=>{
+  if(!ADMIN_TAB_IDS.includes(id))return;
+  activeAdminTab=id;
+  try{sessionStorage.setItem('cuOwnerAdminTab',id)}catch(_){}
+  Object.entries(panes).forEach(([key,pane])=>pane.classList.toggle('active',key===id));
+  nav.querySelectorAll('[data-admin-tab]').forEach(button=>{const on=button.dataset.adminTab===id;button.classList.toggle('active',on);button.setAttribute('aria-current',on?'page':'false')});
+  const title=content.querySelector('#adminWorkspaceTitle');if(title)title.textContent=ADMIN_TAB_LABELS[id];
  };
- // Add the navigation first, then move every existing dashboard section into exactly one tab.
- root.appendChild(bar);
- tabs.forEach(t=>{root.appendChild(panes[t.id]);});
- nodes.forEach(el=>{const key=classify(el);panes[key].appendChild(el)});
+ nav.addEventListener('click',event=>{
+  const button=event.target.closest('[data-admin-tab]');if(!button)return;
+  event.preventDefault();event.stopPropagation();activate(button.dataset.adminTab);
+ });
+ const refresh=content.querySelector('#adminRefreshButton');if(refresh)refresh.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();renderAdmin()});
+ activate(activeAdminTab);
  root.dataset.adminTabsReady='true';
 }
-
 let adminRenderPromise=null,adminRenderAgain=false;
 async function renderAdmin(){
  if(adminRenderPromise){adminRenderAgain=true;return adminRenderPromise;}
@@ -2815,6 +2889,17 @@ async function renderAdminImpl(){
  await adminLoadSafetyControls();
  await Promise.all([loadAdminAnalytics(),loadAdminAppeals(),loadAdminVerificationRequests(),loadAdminSecurityAlerts()]);
  buildAdminTabs(root);
+ // Dashboard actions must never trigger an accidental page reload.
+ // Mark ordinary controls as buttons, then explicitly preserve the one
+ // dashboard form action that relies on native form submission.
+ root.querySelectorAll('button:not([type])').forEach(button=>{button.type='button'});
+ const officialReplyButton=root.querySelector('#officialInboxReplyButton');
+ if(officialReplyButton)officialReplyButton.type='submit';
+ // Keep the refresh control available after the dashboard has been organized.
+ // Reassert the saved Owner section after every dashboard refresh.
+ const selectedPane=root.querySelector(`[data-admin-pane="${activeAdminTab}"]`);
+ if(selectedPane){root.querySelectorAll('.admin-tab-pane').forEach(p=>p.classList.toggle('active',p===selectedPane));root.querySelectorAll('[data-admin-tab]').forEach(b=>{const selected=b.dataset.adminTab===activeAdminTab;b.classList.toggle('active',selected);b.setAttribute('aria-current',selected?'page':'false')});const title=root.querySelector('#adminWorkspaceTitle');if(title)title.textContent=ADMIN_TAB_LABELS[activeAdminTab]}
+ try{sessionStorage.setItem('cuOwnerAdminTab',activeAdminTab)}catch(_){}
  await adminLoadOfficialInbox();
 }
 async function uploadAchievementSymbol(file){
@@ -3170,7 +3255,7 @@ async function adminOpenOfficialThread(conversationId,conversationIds=[]){
  const senderIds=[...new Set((messages||[]).map(m=>m.sender_id))];let byId=new Map();
  if(senderIds.length){const {data:profiles,error:profileError}=await db.from('profiles').select('id,display_name,username').in('id',senderIds);if(profileError){host.innerHTML=`<div class="notice error">Could not load sender names: ${escapeHTML(profileError.message)}</div>`;return}byId=new Map((profiles||[]).map(p=>[p.id,p]))}
  const ordered=[...(messages||[])].sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
- host.innerHTML=`<section class="admin-card"><div class="compose-foot"><strong>Conversation with ${escapeHTML((byId.get(ordered.find(m=>m.sender_id!==currentUser.id)?.sender_id)||{}).display_name||'CircleUp member')}</strong><button type="button" class="secondary small" onclick="$('officialInboxThread').innerHTML=''">Close</button></div><div class="admin-meta">Showing the combined message history for this member.</div><div style="max-height:420px;overflow:auto;display:grid;gap:8px;margin:12px 0">${ordered.map(m=>{const official=byId.get(m.sender_id)?.username==='circleupo';const who=official?'CircleUp Administration':(byId.get(m.sender_id)?.display_name||'Member');return `<div class="bubble ${official?'mine':''}" style="max-width:100%;justify-self:${official?'end':'start'}"><strong class="tiny">${escapeHTML(who)}</strong><div style="white-space:pre-wrap">${escapeHTML(m.body||'')}</div><div class="muted tiny">${escapeHTML(new Date(m.created_at).toLocaleString())}</div></div>`}).join('')||'<div class="muted tiny">No messages yet.</div>'}</div><form id="officialInboxReplyForm"><textarea id="officialInboxReplyBody" maxlength="4000" required placeholder="Reply as CircleUp Administration…"></textarea><div class="admin-actions"><button id="officialInboxReplyButton">Send as CircleUp Administration</button></div><div id="officialInboxReplyNotice" class="admin-meta" role="status"></div></form></section>`;
+ host.innerHTML=`<section class="admin-card"><div class="compose-foot"><strong>Conversation with ${escapeHTML((byId.get(ordered.find(m=>m.sender_id!==currentUser.id)?.sender_id)||{}).display_name||'CircleUp member')}</strong><button type="button" class="secondary small" onclick="$('officialInboxThread').innerHTML=''">Close</button></div><div class="admin-meta">Showing the combined message history for this member.</div><div style="max-height:420px;overflow:auto;display:grid;gap:8px;margin:12px 0">${ordered.map(m=>{const official=byId.get(m.sender_id)?.username==='circleupo';const who=official?'CircleUp Administration':(byId.get(m.sender_id)?.display_name||'Member');return `<div class="bubble ${official?'mine':''}" style="max-width:100%;justify-self:${official?'end':'start'}"><strong class="tiny">${escapeHTML(who)}</strong><div style="white-space:pre-wrap">${escapeHTML(m.body||'')}</div><div class="muted tiny">${escapeHTML(new Date(m.created_at).toLocaleString())}</div></div>`}).join('')||'<div class="muted tiny">No messages yet.</div>'}</div><form id="officialInboxReplyForm"><textarea id="officialInboxReplyBody" maxlength="4000" required placeholder="Reply as CircleUp Administration…"></textarea><div class="admin-actions"><button id="officialInboxReplyButton" type="submit">Send as CircleUp Administration</button></div><div id="officialInboxReplyNotice" class="admin-meta" role="status"></div></form></section>`;
  $('officialInboxReplyForm').onsubmit=async e=>{e.preventDefault();const body=$('officialInboxReplyBody').value.trim(),button=$('officialInboxReplyButton'),notice=$('officialInboxReplyNotice');if(!body)return;button.disabled=true;button.textContent='Sending…';try{await submitModeratedContent({action:'reply-official-message',conversation_id:conversationId,body});$('officialInboxReplyBody').value='';notice.textContent='Sent as CircleUp Administration.';await adminOpenOfficialThread(conversationId,ids);await adminLoadOfficialInbox()}catch(err){notice.textContent=err.message||'Could not send reply.'}finally{const b=$('officialInboxReplyButton');if(b){b.disabled=false;b.textContent='Send as CircleUp Administration'}}};
 }
 async function adminPublishOfficialPost(){
